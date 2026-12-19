@@ -24,6 +24,8 @@
 - 详细谱面表：BASIC / ADVANCED / EXPERT / MASTER / Re:MASTER（及宴会場「宴」），等级、定数、谱师，以及 **TAP / HOLD / SLIDE / TOUCH / BREAK / 合计**物量
 - 17 个宴会場 L/R 双人谱显示左右两侧合计（与官方 maxNotes 一致）
 - 乐曲详情内额外提供：
+  - **真实谱面回放**：由 5,692 张 `.ma2` 谱面压缩提取的音符时间轴，在 8 条轨道上渲染 TAP（蓝）/ HOLD（黄）/ SLIDE（粉菱形）/ TOUCH（紫环）/ BREAK（红星）；支持播放 / 暂停、0.5× / 1× / 1.5× / 2×、进度拖动、BPM 变化显示；难度可随时切换。**这是简化谱面渲染**（只还原音符起点、轨道与时间；未逐段还原 SLIDE 路径和 TOUCH 区域），不是官方谱面查看器
+  - **谱面回放音源（无视频）**：可选本机 MP3 / WAV / OGG / FLAC / M4A 与谱面同步播放，带音画偏移（秒）；也可点「在线找同曲音源」从第三方 MajdataNet 公开 API 搜索同名音频（会发送曲名到该站，不保证覆盖，也不一定是官方音源；音频由第三方 CDN 提供）。游戏 `SoundData` 的 1,444 个 `.awb`（HCA，约 9.3 GB）不能直接放进 100 MB 的静态站，因此未内置
   - **谱面密度图**：每 4 小节一根柱，颜色由音符类型构成
   - **物量节奏示意**：按密度段抽样的 5 轨动画，支持 0.5× / 1× / 2×、进度拖动；按谱面数据聚合，**不是实际键位与节拍还原**
   - **相似乐曲推荐**：按 BPM、最高定数、最高物量、分类与曲师接近程度推荐 5 首
@@ -60,8 +62,8 @@
 ### 离线 / PWA
 
 - `manifest.webmanifest` + Service Worker (`sw.js`)；支持添加到主屏幕（standalone、主题色、192/512/maskable 图标）
-- 页脚「保存离线资源」会缓存 95 个图片资源（约 81.2 MiB）；应用外壳、四个数据文件与工具页面脚本随 Service Worker 安装缓存，可断网打开收藏品、乐曲与工具
-- 所有页面与数据都在同源静态文件内，无外部 API、无第三方图片外链
+- 页脚「保存离线资源」会缓存 95 个图片资源（约 81.2 MiB）；应用外壳、五个数据文件（含压缩谱面回放数据）与工具页面脚本随 Service Worker 安装缓存，可断网打开收藏品、乐曲、谱面回放与工具（未载入音频时仍可静音播放）
+- 所有核心查询与工具都在同源静态文件内，无第三方图片外链；只有主动点击「在线找同曲音源」时才会请求 MajdataNet 的公开 API/CDN
 
 ### 移动端
 
@@ -80,6 +82,7 @@
 | 乐曲资料 | `A000/music/*/Music.xml`、`A000/musicLevel/*/MusicLevel.xml`、`A000/musicGenre/*`、`A000/musicVersion/*` |
 | 谱面物量 | `A000/music/*/*.ma2` 末尾的 `T_NUM_*` / `T_REC_*` 统计 |
 | 谱面密度时间轴 | `A000/music/*/*.ma2` 的音符行，按小节聚合为每 4 小节的类型计数 |
+| 谱面回放数据 | `A000/music/*/*.ma2` 的音符行、BPM 事件、RESOLUTION；编码为 `data/chart_notes.bin`（gzip JSON，约 2.59 MB，5,692 张谱面） |
 | 曲绘 | `A000/AssetBundleImages/jacket/ui_jacket_*` 的 400px 版本（用 Music.xml 的 `movieName.id` 对应） |
 | 区域 / 课程 / 挑战 / 商店 / 活动 | `A000/{map,course,challenge,shopItem,event}/*` 对应 XML |
 
@@ -94,7 +97,7 @@
 - 收藏品 3,423 张独立图片打包为 **69 张 WebP 雪碧图**（`assets/sprites/`）
 - 1,312 张不同曲绘打包为 **17 张 400px WebP 雪碧图**（`assets/music/jackets/`）
 - 首页保留 5 张收藏品预览小图（`assets/previews/`）
-- 当前总计约 **121 个文件、89.8 MiB**（94,133,725 字节）；其中图片资源 95 个、约 81.2 MiB，数据 4 个文件、7.26 MiB
+- 当前总计约 **123 个文件、92.3 MiB**（96,760,454 字节）；其中图片资源 95 个、约 81.2 MiB，数据 5 个文件、约 9.7 MiB
 - 为适配 Vercel Hobby 的 **100 MB 源文件上传上限**，收藏品雪碧图使用 WebP 质量 78、曲绘雪碧图使用质量 68 重新压缩；分辨率与雪碧图坐标未变。请勿直接添加未压缩大图
 
 > 注：1 个旅行伙伴「希望钥匙」ID `559999` 没有对应图片，页面自动显示占位；称号本来就是文字徽章，用 CSS 渲染。数据为 1.60 客户端主数据中的全部条目（含以后游戏版本标签的条目）。
@@ -115,7 +118,8 @@
 │   ├── collections.js         收藏品数据 + sprite 坐标 + conditionZh
 │   ├── music.js               乐曲 / 谱面 / 物量 / 400px 曲绘坐标
 │   ├── extras.js              区域奖励 / 课程 / 挑战 / 商店 / 活动 / 搭档亲密度
-│   └── chart_density.js       5,692 张谱面的 4 小节密度直方图
+│   ├── chart_density.js       5,692 张谱面的 4 小节密度直方图
+│   └── chart_notes.bin        5,692 张谱面的音符时间轴（gzip JSON，供谱面回放）
 ├── assets/
 │   ├── icons/                 192 / 512 / maskable 512 PWA 图标
 │   ├── sprites/               69 张收藏品雪碧图 + manifest.json
@@ -132,6 +136,7 @@
 │   ├── build_music_data.py        Music.xml / MusicLevel / .ma2 -> data/music.js
 │   ├── build_extra_data.py        区域、课程、挑战、商店、活动、搭档亲密度 -> data/extras.js
 │   ├── build_chart_density.py     .ma2 音符行 -> data/chart_density.js
+│   ├── build_chart_notes.py       .ma2 音符 + BPM -> data/chart_notes.bin（gzip）
 │   ├── build_pwa_icons.py         生成 PWA 图标（Pillow）
 │   └── build_offline_manifest.py  生成 offline-assets.json
 ├── README.md
@@ -157,7 +162,7 @@ python -m http.server 8765
 # 打开 http://127.0.0.1:8765/
 ```
 
-> GitHub 网页一次最多 100 个文件、单文件 25 MB。本项目有约 121 个文件，**请直接用 GitHub Desktop / git 推送，不要用网页逐批上传**。Zip 压缩包只用于下载和解压。
+> GitHub 网页一次最多 100 个文件、单文件 25 MB。本项目有 123 个文件，**请直接用 GitHub Desktop / git 推送，不要用网页逐批上传**。Zip 压缩包只用于下载和解压。
 
 ## 后续更新数据
 
@@ -178,14 +183,15 @@ python tools/build_music_data.py --game "E:\path\to\maimaiDX"
 python tools/build_data.py --game "E:\path\to\maimaiDX"
 python tools/translate_conditions.py --write   # 如条件文本有变动
 
-# 资料页、谱面密度、PWA 资源
+# 资料页、谱面密度、谱面回放、PWA 资源
 python tools/build_extra_data.py --game "E:\path\to\maimaiDX"
 python tools/build_chart_density.py --game "E:\path\to\maimaiDX"
+python tools/build_chart_notes.py --game "E:\path\to\maimaiDX"
 python tools/build_pwa_icons.py
 python tools/build_offline_manifest.py
 ```
 
-`--game` 指向包含 `Sinmai_Data/StreamingAssets/A000` 的游戏根目录。更新数据或图片后，请同步修改 `index.html` / `sw.js` 的 `20261219-4` 版本号并重新运行 `build_offline_manifest.py`，避免 Service Worker 使用旧缓存。
+`--game` 指向包含 `Sinmai_Data/StreamingAssets/A000` 的游戏根目录。更新数据或图片后，请同步修改 `index.html` / `sw.js` 的 `20261219-5` 版本号并重新运行 `build_offline_manifest.py`，避免 Service Worker 使用旧缓存。
 
 ## 声明
 

@@ -302,7 +302,7 @@
           '<div class="home-music-promo-copy">' +
             '<span class="promo-kicker">♪ NEW · SONG DATABASE</span>' +
             '<h2 class="promo-title">乐曲查询</h2>' +
-            '<p class="promo-text">已收录 <b>' + num(SONGS.length) + '</b> 首乐曲。按曲名、曲师或 ID 搜索，查看曲绘、BPM、等级与谱面物量：<b>TAP / HOLD / SLIDE / TOUCH / BREAK</b>。</p>' +
+            '<p class="promo-text">已收录 <b>' + num(SONGS.length) + '</b> 首乐曲。按曲名、曲师或 ID 搜索，查看曲绘、BPM、等级、谱面物量，以及<b>真实谱面回放与音频</b>。</p>' +
             '<a class="hero-btn hero-btn-primary" href="#/music">进入乐曲查询</a>' +
           '</div>' +
           '<div class="home-music-promo-art">' +
@@ -337,7 +337,7 @@
       '<section class="home-hero">' +
         '<span class="hero-kicker">✦ MAIMAI DX · COLLECTION ARCHIVE ✦</span>' +
         '<h1 class="hero-title"><span class="hero-star">✦</span> ' + esc(title) + ' <span class="hero-star">✦</span></h1>' +
-        '<p class="hero-lead">在梦境里挑一件喜欢的收藏品吧。收录「舞萌DX」头像、姓名框、背景、称号、旅行伙伴与搭档，支持按名称、ID 和解锁条件搜索；并新增 ' + num(SONGS.length) + ' 首乐曲查询，可查看曲绘、BPM 与谱面物量。</p>' +
+        '<p class="hero-lead">在梦境里挑一件喜欢的收藏品吧。收录「舞萌DX」头像、姓名框、背景、称号、旅行伙伴与搭档，支持按名称、ID 和解锁条件搜索；并新增 ' + num(SONGS.length) + ' 首乐曲查询，可查看曲绘、BPM、谱面物量与真实谱面回放。</p>' +
         '<div class="hero-stats">' +
           '<span class="stat-pill"><b>' + num(total) + '</b> 件收藏品</span>' +
           '<span class="stat-pill"><b>' + CATS.length + '</b> 个分类</span>' +
@@ -567,6 +567,7 @@
         song.charts.map((c) => '<option value="' + c.d + '"' + (c.d === densityState.chart ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') +
       '</select></label>' +
       '<button class="action-btn action-btn-primary" type="button" data-density-play="true">▶ 播放节奏</button>' +
+      '<button class="action-btn" type="button" data-open-chart-player="true">▶ 谱面回放</button>' +
       '<span class="density-info" id="density-info"></span></div>' +
       '<div class="density-bars" id="density-bars" role="img" aria-label="谱面每 4 小节音符数量柱状图"></div>' +
       '<div class="rhythm-preview"><div class="rhythm-head"><b>物量节奏示意</b>' +
@@ -730,6 +731,456 @@
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = s.name + ' 曲绘.png';
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1500); toast('已下载曲绘');
     }, 'image/png');
+  }
+
+  /* ---------- real chart player (actual ma2 note timeline) ---------- */
+  let chartNotesData = null;
+  let chartNotesPromise = null;
+  let cpState = null;
+  let chartPlayerDomReady = false;
+  const CHART_TYPE_COLORS = ['#6cd3ff', '#ffd166', '#ff7fbe', '#bf9aff', '#ff657c'];
+  const CHART_TYPE_NAMES = ['TAP', 'HOLD', 'SLIDE', 'TOUCH', 'BREAK'];
+  async function loadChartNotesData() {
+    if (chartNotesData) return chartNotesData;
+    if (!chartNotesPromise) {
+      chartNotesPromise = (async () => {
+        if (!('DecompressionStream' in window)) throw new Error('当前浏览器不支持 DecompressionStream，无法解压谱面数据');
+        const res = await fetch('data/chart_notes.bin', { cache: 'default' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const text = await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).text();
+        const obj = JSON.parse(text);
+        chartNotesData = obj.charts || {};
+        return chartNotesData;
+      })();
+      chartNotesPromise.catch(() => { chartNotesPromise = null; });
+    }
+    return chartNotesPromise;
+  }
+  function chartTimeAtTick(segs, res, tick) {
+    let lo = 0, hi = segs.length - 1;
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (segs[m].tick <= tick) lo = m; else hi = m - 1; }
+    const s = segs[lo];
+    return s.time + (tick - s.tick) * 240 / (s.bpm * res);
+  }
+  function chartTickAtTime(segs, res, time) {
+    let lo = 0, hi = segs.length - 1;
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (segs[m].time <= time) lo = m; else hi = m - 1; }
+    const s = segs[lo];
+    return s.tick + (time - s.time) * s.bpm * res / 240;
+  }
+  function buildChartSegments(cd) {
+    const res = Number(cd.r) || 384;
+    const bpms = (cd.b && cd.b.length ? cd.b : [[0, 150]]).slice().sort((a, b) => a[0] - b[0]);
+    const segs = [];
+    let seg = { tick: 0, time: 0, bpm: Number(bpms[0][1]) || 150 };
+    segs.push(seg);
+    for (let i = 1; i < bpms.length; i++) {
+      const tick = Number(bpms[i][0]);
+      const bpm = Number(bpms[i][1]) || seg.bpm;
+      if (tick <= seg.tick) { if (tick === seg.tick) seg.bpm = bpm; continue; }
+      const time = seg.time + (tick - seg.tick) * 240 / (seg.bpm * res);
+      if (Math.abs(bpm - seg.bpm) < 1e-9) { seg.tick = tick; seg.time = time; continue; }
+      seg = { tick, time, bpm };
+      segs.push(seg);
+    }
+    return { segs, res };
+  }
+  function decodeChartEvents(cd, segs, res) {
+    const events = [];
+    let tick = 0;
+    for (const n of cd.n) {
+      tick += n[0];
+      const code = n[1];
+      const cat = code >> 3;
+      const lane = code & 7;
+      const dur = n[2] || 0;
+      const time = chartTimeAtTick(segs, res, tick);
+      const durSec = dur ? Math.max(0, chartTimeAtTick(segs, res, tick + dur) - time) : 0;
+      events.push({ tick, cat, lane, dur, time, durSec });
+    }
+    return events;
+  }
+  function ensureChartPlayerDom() {
+    if (chartPlayerDomReady) return;
+    const root = document.createElement('div');
+    root.id = 'chart-player'; root.className = 'chart-player'; root.hidden = true;
+    root.innerHTML =
+      '<div class="chart-player-dialog" role="dialog" aria-modal="true" aria-labelledby="cp-title">' +
+        '<div class="cp-head"><div><div class="cp-kicker">◆ 谱面回放 · 真实音符时间轴</div><h2 class="cp-title" id="cp-title"></h2></div>' +
+          '<button class="cp-close" type="button" data-cp-close="true" aria-label="关闭谱面回放">×</button></div>' +
+        '<div class="cp-metabar"><label class="cp-field"><span>难度</span><select id="cp-chart"></select></label>' +
+          '<span class="cp-meta" id="cp-meta"></span><span class="cp-warning">简化谱面 · 非官方 · 无视频</span></div>' +
+        '<div class="chart-player-stage"><canvas id="chart-player-canvas" width="1200" height="540" aria-label="谱面音符轨道回放"></canvas>' +
+          '<div class="cp-loading" id="cp-loading">谱面载入中…</div>' +
+          '<div class="cp-legend"><span class="cp-legend-title">音符类型</span>' +
+            CHART_TYPE_NAMES.map((nm, i) => '<span class="cp-legend-item"><i style="background:' + CHART_TYPE_COLORS[i] + '"></i>' + nm + '</span>').join('') +
+          '<span class="cp-legend-note">8 轨下落 · 简化渲染（不还原完整 SLIDE 轨迹 / TOUCH 区域）</span></div></div>' +
+        '<div class="cp-controls"><button class="cp-btn cp-btn-primary" id="cp-play" type="button">▶ 播放</button>' +
+          '<span class="cp-time" id="cp-time">0:00 / 0:00</span>' +
+          '<input class="cp-seek" id="cp-seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="谱面回放进度">' +
+          '<label class="cp-speed"><span>速度</span><select id="cp-speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label>' +
+          '<span class="cp-bpm" id="cp-bpm"></span></div>' +
+        '<div class="cp-audio-row"><label class="cp-file-btn">选择本地音频<input id="cp-audio-file" type="file" accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a"></label>' +
+          '<button class="cp-btn" id="cp-online" type="button">在线找同曲音源</button>' +
+          '<button class="cp-btn" id="cp-audio-clear" type="button" hidden>清除音源</button>' +
+          '<label class="cp-offset-label">偏移 <input id="cp-offset" type="number" step="0.05" value="0"> 秒</label>' +
+          '<span class="cp-audio-name" id="cp-audio-name">未载入音频（可静音看谱面）</span></div>' +
+        '<div class="cp-online-status" id="cp-online-status" aria-live="polite"></div>' +
+        '<p class="cp-help">音频：可选本机 MP3 / WAV / OGG / FLAC / M4A（浏览器原生支持的文件），不会上传。也可以按「在线找同曲音源」从第三方 MajdataNet 查找同名的玩家上传音频（会发送曲名到该站；不保证每首歌都有，且不一定是官方音源）。游戏 SoundData 的 .awb 暂不能直接播放。偏移定义：谱面时间 = 音频时间 + 偏移秒数。</p>' +
+      '</div>';
+    document.body.appendChild(root);
+    chartPlayerDomReady = true;
+    root.addEventListener('click', (e) => {
+      if (e.target === root || (e.target.closest && e.target.closest('[data-cp-close]'))) closeChartPlayer();
+    });
+    root.querySelector('#cp-play').addEventListener('click', toggleChartPlayback);
+    root.querySelector('#cp-chart').addEventListener('change', (e) => { if (cpState) loadChartForPlayer(e.target.value); });
+    root.querySelector('#cp-speed').addEventListener('change', (e) => {
+      if (!cpState) return;
+      cpState.speed = parseFloat(e.target.value) || 1;
+      if (cpState.audio) cpState.audio.playbackRate = cpState.speed;
+    });
+    root.querySelector('#cp-seek').addEventListener('input', (e) => { if (cpState) seekChartPlayer(parseFloat(e.target.value) || 0); });
+    root.querySelector('#cp-offset').addEventListener('input', (e) => { if (cpState) cpState.offset = parseFloat(e.target.value) || 0; });
+    root.querySelector('#cp-audio-file').addEventListener('change', (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (f && cpState) handleChartAudioFile(f);
+      e.target.value = '';
+    });
+    root.querySelector('#cp-online').addEventListener('click', searchOnlineChartAudio);
+    root.querySelector('#cp-audio-clear').addEventListener('click', () => {
+      if (!cpState) return;
+      pauseChartPlayback();
+      releaseChartAudio();
+      updateChartPlayerUI();
+      const st = document.getElementById('cp-online-status'); if (st) st.textContent = '已清除音源。';
+    });
+  }
+  async function openChartPlayer(songId, chartD) {
+    const song = SONG_BY_ID.get(Number(songId));
+    if (!song) return;
+    if (!song.charts.length) { toast('这首乐曲没有可用谱面'); return; }
+    ensureChartPlayerDom();
+    if (cpState) closeChartPlayer();
+    stopDensityPlayback();
+    const d = song.charts.some((c) => c.d === chartD) ? chartD : song.charts[song.charts.length - 1].d;
+    cpState = { song, chartD: d, events: [], segs: [], res: 384, duration: 0, time: 0, playing: false, speed: 1, offset: 0, raf: 0, lastTs: 0, loading: true, loadToken: 0, audio: null, audioName: '', audioObjectUrl: null, audioSource: '' };
+    const root = document.getElementById('chart-player');
+    root.hidden = false;
+    document.getElementById('cp-title').textContent = song.name;
+    const sel = document.getElementById('cp-chart');
+    sel.innerHTML = song.charts.map((c) => '<option value="' + c.d + '">' + esc(c.name + ' · ' + c.level) + '</option>').join('');
+    sel.value = d;
+    document.getElementById('cp-meta').textContent = song.artist || '';
+    document.getElementById('cp-speed').value = '1';
+    document.getElementById('cp-offset').value = '0';
+    document.getElementById('cp-online-status').textContent = '';
+    document.getElementById('cp-audio-name').textContent = '未载入音频（可静音看谱面）';
+    document.getElementById('cp-audio-clear').hidden = true;
+    document.getElementById('cp-audio-file').value = '';
+    updateChartPlayerUI();
+    await loadChartForPlayer(d);
+  }
+  function closeChartPlayer() {
+    if (!cpState) { const r = document.getElementById('chart-player'); if (r) r.hidden = true; return; }
+    pauseChartPlayback();
+    releaseChartAudio();
+    cpState = null;
+    const root = document.getElementById('chart-player');
+    if (root) root.hidden = true;
+  }
+  async function loadChartForPlayer(chartD) {
+    if (!cpState) return;
+    const s = cpState;
+    const token = ++s.loadToken;
+    pauseChartPlayback();
+    s.chartD = chartD;
+    s.loading = true;
+    s.time = 0;
+    s.events = [];
+    s.duration = 0;
+    document.getElementById('cp-chart').value = chartD;
+    const loadEl = document.getElementById('cp-loading');
+    loadEl.style.display = 'flex'; loadEl.textContent = '谱面载入中…';
+    document.getElementById('cp-meta').textContent = '载入中…';
+    updateChartPlayerUI();
+    try {
+      const charts = await loadChartNotesData();
+      if (!cpState || cpState !== s || token !== s.loadToken) return;
+      const cd = charts[s.song.id + '|' + chartD];
+      if (!cd) throw new Error('没有这张难度的谱面数据');
+      const t = buildChartSegments(cd);
+      s.segs = t.segs; s.res = t.res;
+      s.events = decodeChartEvents(cd, t.segs, t.res);
+      if (!s.events.length) throw new Error('谱面没有音符事件');
+      const last = s.events[s.events.length - 1];
+      s.duration = last.time + (last.durSec || 0) + 1.2;
+      s.time = 0;
+      s.loading = false;
+      loadEl.style.display = 'none';
+      const chart = s.song.charts.find((c) => c.d === chartD);
+      document.getElementById('cp-meta').textContent = (chart ? chart.name + ' ' + chart.level + ' · 定数 ' + Number(chart.constant).toFixed(1) + ' · ' : '') + num(s.events.length) + ' 个音符事件';
+      updateChartPlayerUI();
+      drawChartPlayer();
+    } catch (err) {
+      if (!cpState || cpState !== s || token !== s.loadToken) return;
+      s.loading = false;
+      loadEl.style.display = 'flex'; loadEl.textContent = '谱面载入失败：' + (err && err.message || err);
+      updateChartPlayerUI();
+    }
+  }
+  function chartPlayerBpmAtTime(s, time) {
+    if (!s || !s.segs.length) return '';
+    const tick = chartTickAtTime(s.segs, s.res, Math.max(0, time));
+    let b = s.segs[0].bpm;
+    for (const seg of s.segs) { if (seg.tick <= tick + 0.0001) b = seg.bpm; else break; }
+    return 'BPM ' + (Math.round(b * 100) / 100);
+  }
+  function updateChartPlayerUI() {
+    const s = cpState;
+    if (!s) return;
+    const play = document.getElementById('cp-play');
+    if (play) { play.textContent = s.playing ? '⏸ 暂停' : '▶ 播放'; play.disabled = s.loading || !s.events.length; }
+    const seek = document.getElementById('cp-seek');
+    if (seek) { seek.disabled = s.loading || !s.events.length; seek.max = String(Math.max(0.01, s.duration || 0.01)); seek.value = String(Math.min(s.duration || 0, Math.max(0, s.time))); }
+    const timeEl = document.getElementById('cp-time');
+    if (timeEl) timeEl.textContent = formatChartTime(s.time) + ' / ' + formatChartTime(s.duration);
+    const bpmEl = document.getElementById('cp-bpm');
+    if (bpmEl) bpmEl.textContent = chartPlayerBpmAtTime(s, s.time);
+    const clean = document.getElementById('cp-audio-clear'); if (clean) clean.hidden = !s.audio;
+  }
+  function formatChartTime(t) {
+    if (!Number.isFinite(t) || t < 0) t = 0;
+    const m = Math.floor(t / 60), sec = Math.floor(t % 60);
+    return m + ':' + String(sec).padStart(2, '0');
+  }
+  function drawChartMarker(ctx, x, y, cat, glow) {
+    const c = CHART_TYPE_COLORS[cat] || '#fff';
+    ctx.save();
+    if (glow) { ctx.shadowColor = c; ctx.shadowBlur = 20; }
+    ctx.fillStyle = c; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 2.4;
+    if (cat === 2) {
+      ctx.beginPath(); ctx.moveTo(x, y - 14); ctx.lineTo(x + 14, y); ctx.lineTo(x, y + 14); ctx.lineTo(x - 14, y); ctx.closePath(); ctx.fill(); ctx.stroke();
+    } else if (cat === 4) {
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5; const r = i % 2 ? 6 : 15; const px = x + Math.cos(a) * r, py = y + Math.sin(a) * r; if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); }
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+    } else if (cat === 3) {
+      ctx.beginPath(); ctx.arc(x, y, 12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.stroke();
+    } else if (cat === 1) {
+      ctx.beginPath(); ctx.arc(x, y, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    } else {
+      cardRoundRect(ctx, x - 17, y - 9, 34, 18, 9); ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function drawChartPlayer() {
+    const s = cpState;
+    const canvas = document.getElementById('chart-player-canvas');
+    if (!s || !canvas) return;
+    const W = canvas.width, H = canvas.height, ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, W, H);
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#211235'); bg.addColorStop(0.55, '#2a1740'); bg.addColorStop(1, '#171529');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    const left = 56, right = 56, top = 46, hitY = H - 88;
+    const laneW = (W - left - right) / 8;
+    for (let i = 0; i < 8; i++) {
+      const x = left + i * laneW;
+      ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.035)' : 'rgba(255,255,255,0.06)';
+      ctx.fillRect(x, top, laneW, hitY - top + 10);
+      ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(x, top, 1, hitY - top + 10);
+      ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 2;
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.beginPath(); ctx.arc(x + laneW / 2, hitY + 38, 19, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.font = '700 15px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(i + 1), x + laneW / 2, hitY + 38);
+    }
+    const hitGlow = ctx.createLinearGradient(left, 0, W - right, 0);
+    hitGlow.addColorStop(0, 'rgba(255,255,255,0)'); hitGlow.addColorStop(0.15, 'rgba(255,255,255,0.8)'); hitGlow.addColorStop(0.85, 'rgba(255,255,255,0.8)'); hitGlow.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = hitGlow; ctx.fillRect(left - 8, hitY, W - left - right + 16, 2);
+    const now = s.time, win = 1.65, span = hitY - top;
+    for (const ev of s.events) {
+      const diff = ev.time - now;
+      const x = left + ev.lane * laneW + laneW / 2;
+      if (ev.cat === 1 && ev.durSec > 0) {
+        if (diff > win || diff + ev.durSec < -0.15) continue;
+        if (diff + ev.durSec >= -0.15) {
+          let y = hitY - (diff / win) * span;
+          const tailY = hitY - ((diff + ev.durSec) / win) * span;
+          const y1 = Math.min(y, hitY);
+          if (y1 > tailY) {
+            ctx.save(); ctx.strokeStyle = 'rgba(255,209,102,0.72)'; ctx.lineWidth = 22; ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.moveTo(x, y1); ctx.lineTo(x, Math.max(top - 20, tailY)); ctx.stroke(); ctx.restore();
+          }
+          if (diff > -0.05) drawChartMarker(ctx, x, y, 1, Math.abs(diff) < 0.055);
+          continue;
+        }
+      }
+      if (diff > win || diff < -0.05) continue;
+      const y = hitY - (diff / win) * span;
+      drawChartMarker(ctx, x, y, ev.cat, Math.abs(diff) < 0.055);
+    }
+    // subtle top fade
+    const fade = ctx.createLinearGradient(0, 0, 0, top + 36);
+    fade.addColorStop(0, 'rgba(20,12,33,0.9)'); fade.addColorStop(1, 'rgba(20,12,33,0)');
+    ctx.fillStyle = fade; ctx.fillRect(0, 0, W, top + 36);
+    ctx.fillStyle = 'rgba(255,255,255,0.62)'; ctx.font = '600 16px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText(s.song.name + '  ·  ' + (s.audio ? '音频同步' : '静音预览'), 22, 20);
+    if (!s.events.length && !s.loading) {
+      ctx.fillStyle = 'rgba(255,255,255,0.65)'; ctx.font = '600 20px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('谱面暂无数据', W / 2, H / 2);
+    }
+  }
+  function chartPlayerFrame(ts) {
+    const s = cpState;
+    if (!s || !s.playing) return;
+    const dt = Math.min(0.12, Math.max(0, (ts - s.lastTs) / 1000));
+    s.lastTs = ts;
+    if (s.audio && !s.audio.paused && s.audio.readyState >= 2) {
+      s.time = s.audio.currentTime + s.offset;
+    } else {
+      s.time += dt * s.speed;
+    }
+    if (s.time < 0) s.time = 0;
+    if (s.time >= s.duration) {
+      s.time = s.duration;
+      pauseChartPlayback();
+      updateChartPlayerUI(); drawChartPlayer();
+      return;
+    }
+    updateChartPlayerUI();
+    drawChartPlayer();
+    s.raf = requestAnimationFrame(chartPlayerFrame);
+  }
+  function startChartPlayback() {
+    const s = cpState;
+    if (!s || s.loading || !s.events.length || s.playing) return;
+    if (s.time >= s.duration - 0.02) s.time = 0;
+    s.playing = true;
+    s.lastTs = performance.now();
+    if (s.audio) {
+      const at = Math.max(0, s.time - s.offset);
+      try { if (s.audio.readyState >= 1) s.audio.currentTime = Math.min(Number.isFinite(s.audio.duration) ? s.audio.duration : at, at); } catch (e) { /* ignore */ }
+      s.audio.playbackRate = s.speed;
+      const p = s.audio.play();
+      if (p && p.catch) p.catch(() => {});
+    }
+    updateChartPlayerUI();
+    cancelAnimationFrame(s.raf);
+    s.raf = requestAnimationFrame(chartPlayerFrame);
+  }
+  function pauseChartPlayback() {
+    const s = cpState;
+    if (!s) return;
+    s.playing = false;
+    if (s.audio) s.audio.pause();
+    if (s.raf) { cancelAnimationFrame(s.raf); s.raf = 0; }
+    updateChartPlayerUI();
+  }
+  function toggleChartPlayback() {
+    if (!cpState) return;
+    if (cpState.playing) pauseChartPlayback(); else startChartPlayback();
+  }
+  function seekChartPlayer(t) {
+    const s = cpState;
+    if (!s) return;
+    s.time = Math.max(0, Math.min(s.duration || 0, t));
+    if (s.audio) {
+      try {
+        const at = Math.max(0, s.time - s.offset);
+        s.audio.currentTime = Number.isFinite(s.audio.duration) ? Math.min(s.audio.duration, at) : at;
+      } catch (e) { /* ignore */ }
+    }
+    s.lastTs = performance.now();
+    updateChartPlayerUI();
+    drawChartPlayer();
+  }
+  function releaseChartAudio() {
+    const s = cpState;
+    if (!s) return;
+    if (s.audio) { try { s.audio.pause(); } catch (e) { /* ignore */ } s.audio = null; }
+    if (s.audioObjectUrl) { try { URL.revokeObjectURL(s.audioObjectUrl); } catch (e) { /* ignore */ } s.audioObjectUrl = null; }
+    s.audioName = ''; s.audioSource = '';
+    const name = document.getElementById('cp-audio-name'); if (name) name.textContent = '未载入音频（可静音看谱面）';
+    const clear = document.getElementById('cp-audio-clear'); if (clear) clear.hidden = true;
+  }
+  function attachChartAudio(url, name, source, objectUrl) {
+    const s = cpState;
+    if (!s) return;
+    pauseChartPlayback();
+    releaseChartAudio();
+    const audio = new Audio();
+    audio.preload = 'auto';
+    audio.src = url;
+    audio.playbackRate = s.speed || 1;
+    audio.addEventListener('ended', () => {
+      if (cpState !== s) return;
+      s.playing = false; s.raf && cancelAnimationFrame(s.raf); s.raf = 0;
+      updateChartPlayerUI(); drawChartPlayer();
+    });
+    s.audio = audio; s.audioName = name; s.audioSource = source; s.audioObjectUrl = objectUrl || null;
+    const nameEl = document.getElementById('cp-audio-name');
+    if (nameEl) nameEl.textContent = (source === 'majdata' ? 'MajdataNet 音源 · ' : '本地音频 · ') + name;
+    const clear = document.getElementById('cp-audio-clear'); if (clear) clear.hidden = false;
+    updateChartPlayerUI();
+  }
+  function handleChartAudioFile(file) {
+    if (!cpState) return;
+    const old = cpState.audioObjectUrl;
+    if (old) { try { URL.revokeObjectURL(old); } catch (e) { /* ignore */ } cpState.audioObjectUrl = null; }
+    const url = URL.createObjectURL(file);
+    attachChartAudio(url, file.name, 'local', url);
+    const st = document.getElementById('cp-online-status'); if (st) st.textContent = '已载入本地音频：' + file.name;
+  }
+  async function cpFetchJson(url, timeoutMs) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs || 15000);
+    try {
+      const res = await fetch(url, { signal: ctrl.signal });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return await res.json();
+    } finally { clearTimeout(timer); }
+  }
+  async function findMajdataNetAudio(song) {
+    const escaped = String(song.name || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const listUrl = 'https://majdata.net/api3/api/maichart/list?search=' + encodeURIComponent(escaped);
+    const list = await cpFetchJson(listUrl, 15000);
+    if (!Array.isArray(list) || !list.length) return null;
+    const norm = (x) => String(x || '').normalize('NFKC').toLowerCase().replace(/[\s\u3000]+/g, '');
+    const wanted = norm(song.name);
+    const exact = list.filter((x) => norm(x.title) === wanted);
+    const candidates = (exact.length ? exact : list).slice(0, 8);
+    for (const c of candidates) {
+      try {
+        const info = await cpFetchJson('https://majdata.net/api3/api/maichart/' + encodeURIComponent(c.id) + '/info', 12000);
+        const track = info && info.resources && info.resources.track;
+        if (track && track.url) return { url: track.url, title: c.title, uploader: c.uploader || '未知', id: c.id };
+      } catch (e) { /* try next */ }
+    }
+    return null;
+  }
+  async function searchOnlineChartAudio() {
+    if (!cpState) return;
+    const btn = document.getElementById('cp-online');
+    const status = document.getElementById('cp-online-status');
+    const s = cpState;
+    btn.disabled = true;
+    if (status) status.textContent = '正在 MajdataNet 查找同名曲目…';
+    pauseChartPlayback();
+    try {
+      const hit = await findMajdataNetAudio(s.song);
+      if (!cpState || cpState !== s) return;
+      if (!hit) {
+        if (status) status.textContent = 'MajdataNet 上没有找到同名且带 track 音源的谱面。可以换用本地音频。';
+      } else {
+        attachChartAudio(hit.url, hit.uploader + ' · ' + hit.title, 'majdata');
+        if (status) status.textContent = '已载入 MajdataNet 用户 ' + hit.uploader + ' 上传的音源（第三方，非官方；可能是玩家自制版本）。';
+      }
+    } catch (err) {
+      if (status) status.textContent = '在线查找失败：' + (err && err.message || err) + '。可改用本地音频。';
+    } finally { if (btn) btn.disabled = false; }
   }
 
   /* ---------- extra pages: areas / courses / challenges / shop / events ---------- */
@@ -1878,7 +2329,7 @@
     if (!w) { toast('浏览器阻止了打印窗口，请允许弹窗后重试'); return; }
     w.document.open();
     w.document.write('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><base href="' + document.baseURI + '"><title>打印</title>' +
-      '<link rel="stylesheet" href="styles.css?v=20261219-4"><style>body{background:#fff!important;padding:24px!important;display:block!important}.modal{position:static!important;width:100%!important;max-height:none!important;overflow:visible!important;box-shadow:none!important;padding:0!important;border:0!important;background:#fff!important;display:block!important}.modal-close,.modal-print-btn,.modal-actions,.chart-scroll-hint,.chart-note{display:none!important}.print-title{font:12px sans-serif;color:#888;margin-bottom:12px}.modal *{max-width:100%}.modal .chart-table-wrap{overflow:visible!important}@media print{@page{margin:12mm}}</style></head><body><div class="print-title">枕梦收藏品查询网站 · 详情打印</div>' +
+      '<link rel="stylesheet" href="styles.css?v=20261219-5"><style>body{background:#fff!important;padding:24px!important;display:block!important}.modal{position:static!important;width:100%!important;max-height:none!important;overflow:visible!important;box-shadow:none!important;padding:0!important;border:0!important;background:#fff!important;display:block!important}.modal-close,.modal-print-btn,.modal-actions,.chart-scroll-hint,.chart-note{display:none!important}.print-title{font:12px sans-serif;color:#888;margin-bottom:12px}.modal *{max-width:100%}.modal .chart-table-wrap{overflow:visible!important}@media print{@page{margin:12mm}}</style></head><body><div class="print-title">枕梦收藏品查询网站 · 详情打印</div>' +
       clone.outerHTML + '</body></html>');
     w.document.close();
     setTimeout(() => { try { w.focus(); w.print(); } catch (e) { /* ignore */ } }, 450);
@@ -2349,6 +2800,7 @@
   }
   function closeModal(fromRoute) {
     if (!state.modal) return;
+    closeChartPlayer();
     stopDensityPlayback();
     const lightbox = document.getElementById('lightbox'); if (lightbox) lightbox.remove();
     state.modal = null;
@@ -2704,6 +3156,7 @@
     if (!t) return;
     if (t.classList && t.classList.contains('modal-backdrop')) { closeModal(false); return; }
     if (t.closest && t.closest('[data-density-play]')) { toggleDensityPlayback(); return; }
+    if (t.closest && t.closest('[data-open-chart-player]')) { if (state.modal && state.modal.cat === 'music') openChartPlayer(state.modal.id, densityState.chart); return; }
     if (t.closest && t.closest('[data-jacket-fullscreen]')) { if (state.modal && state.modal.cat === 'music') openJacketLightbox(state.modal.id); return; }
     if (t.closest && t.closest('[data-jacket-download]')) { if (state.modal && state.modal.cat === 'music') downloadJacketImage(state.modal.id); return; }
     if (t.closest && t.closest('[data-modal-print]')) { printCurrentModal(); return; }
@@ -2734,6 +3187,8 @@
 
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
+    const chartPlayerEl = document.getElementById('chart-player');
+    if (chartPlayerEl && !chartPlayerEl.hidden) { closeChartPlayer(); return; }
     const lightbox = document.getElementById('lightbox');
     if (lightbox) { lightbox.remove(); return; }
     if (state.modal) closeModal(false);

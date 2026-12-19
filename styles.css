@@ -921,6 +921,45 @@ kbd { display: inline-block; padding: 0 5px; border-radius: 5px; border: 1px sol
 .lightbox-sprite { width: min(78vh, 78vw, 620px); max-width: 100%; border-radius: 22px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4); }
 .lightbox-caption { max-width: 90vw; color: rgba(255, 255, 255, 0.9); font-size: 0.82rem; line-height: 1.6; text-align: center; word-break: break-word; overflow-wrap: anywhere; }
 
+/* ---------- real chart player ---------- */
+.chart-player { position: fixed; inset: 0; z-index: 140; display: flex; align-items: center; justify-content: center; padding: 18px; overflow: auto; background: rgba(16, 8, 30, 0.83); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.chart-player[hidden] { display: none !important; }
+.chart-player-dialog { width: min(1120px, 100%); max-height: 96vh; overflow: auto; padding: 18px 20px 16px; border-radius: 24px; border: 1px solid rgba(255, 255, 255, 0.16); background: radial-gradient(circle at 15% 0%, #3a2259 0%, #1f1232 48%, #141020 100%); box-shadow: 0 30px 90px rgba(0, 0, 0, 0.5); color: #fff; }
+.cp-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.cp-kicker { color: #eab4ff; font-size: 0.66rem; font-weight: 700; letter-spacing: 0.12em; }
+.cp-title { margin: 4px 26px 0 0; color: #fff; font-size: 1.23rem; line-height: 1.45; word-break: break-word; overflow-wrap: anywhere; }
+.cp-close { flex: 0 0 auto; width: 36px; height: 36px; padding: 0; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.24); background: rgba(255, 255, 255, 0.08); color: #fff; font-size: 1.4rem; line-height: 1; }
+.cp-close:hover { background: rgba(255, 255, 255, 0.18); }
+.cp-metabar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 8px 0 9px; color: #d7c6ee; font-size: 0.71rem; }
+.cp-field, .cp-speed, .cp-offset-label { display: inline-flex; align-items: center; gap: 4px; color: #cdb9e5; font-size: 0.69rem; font-weight: 600; }
+.chart-player select, .chart-player input[type="number"] { padding: 3px 6px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.2); background: #2b1a40; color: #f1e7ff; font-size: 0.7rem; }
+.cp-meta { color: #e7d7f8; }
+.cp-warning { margin-left: auto; padding: 1px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); color: #c5aadf; font-size: 0.63rem; white-space: nowrap; }
+.chart-player-stage { position: relative; overflow: hidden; border-radius: 18px; border: 1px solid rgba(255, 255, 255, 0.16); background: #1b112e; }
+#chart-player-canvas { display: block; width: 100%; height: auto; }
+.cp-loading { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; padding: 20px; background: rgba(17, 10, 31, 0.8); color: #f4e9ff; font-size: 0.88rem; font-weight: 700; text-align: center; line-height: 1.7; }
+.cp-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; padding: 7px 11px; background: rgba(0, 0, 0, 0.2); color: #d3c0e7; font-size: 0.66rem; }
+.cp-legend-title { color: #fff; font-weight: 800; }
+.cp-legend-item { display: inline-flex; align-items: center; gap: 4px; }
+.cp-legend-item i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
+.cp-legend-note { margin-left: auto; color: #9e87bb; font-size: 0.62rem; }
+.cp-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 9px; margin-top: 10px; }
+.cp-btn { height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.07); color: #f4eaff; font-size: 0.75rem; font-weight: 700; white-space: nowrap; }
+.cp-btn:hover { background: rgba(255, 255, 255, 0.14); }
+.cp-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.cp-btn-primary { border-color: transparent; background: linear-gradient(135deg, #f984ba, #a28bff); color: #fff; }
+.cp-time { color: #dcc8ef; font-family: var(--mono); font-size: 0.7rem; white-space: nowrap; }
+.cp-seek { flex: 1 1 210px; min-width: 100px; height: 4px; accent-color: #ff8bc7; }
+.cp-bpm { color: #eab4ff; font-size: 0.7rem; font-weight: 700; white-space: nowrap; }
+.cp-audio-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 9px; padding-top: 9px; border-top: 1px solid rgba(255, 255, 255, 0.1); color: #cdb9e5; font-size: 0.68rem; }
+.cp-file-btn { display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border-radius: 999px; border: 1.5px solid rgba(255, 178, 219, 0.6); background: rgba(255, 167, 216, 0.12); color: #ffd5ed; font-size: 0.73rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.cp-file-btn:hover { background: rgba(255, 167, 216, 0.2); }
+.cp-file-btn input { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; }
+.cp-offset-label input { width: 64px; }
+.cp-audio-name { min-width: 0; color: #ffd0e9; overflow-wrap: anywhere; }
+.cp-online-status { min-height: 1.35em; margin-top: 5px; color: #e4c8ff; font-size: 0.68rem; line-height: 1.65; word-break: break-word; }
+.cp-help { margin: 7px 0 0; color: #9e87bb; font-size: 0.63rem; line-height: 1.75; }
+
 /* ---------- Footer ---------- */
 .site-footer { position: relative; z-index: 1; max-width: 1280px; margin: 0 auto; padding: 16px 24px 42px; text-align: center; color: var(--muted); font-size: 0.78rem; }
 .footer-brand { font-family: var(--serif); font-size: 1.15rem; font-weight: 800; letter-spacing: 0.08em; color: #b15b9b; }
@@ -1143,6 +1182,19 @@ kbd { display: inline-block; padding: 0 5px; border-radius: 5px; border: 1px sol
   .cards-grid, .music-grid, .areas-grid, .courses-grid, .challenge-grid, .shop-grid, .gallery-grid { gap: 9px !important; }
   .button, button, select { display: none !important; }
   a { color: inherit !important; text-decoration: none !important; }
+}
+@media (max-width: 720px) {
+  .chart-player { align-items: flex-start; padding: 7px; }
+  .chart-player-dialog { max-height: 98vh; padding: 12px 10px; border-radius: 19px; }
+  .cp-title { font-size: 1rem; }
+  .cp-warning { margin-left: 0; }
+  .cp-legend { font-size: 0.61rem; }
+  .cp-legend-note { width: 100%; margin-left: 0; }
+  .cp-seek { flex-basis: 100%; order: 8; }
+  .cp-btn, .cp-file-btn { height: 32px; padding: 0 10px; font-size: 0.69rem; }
+  .cp-help { font-size: 0.6rem; }
+  .cp-audio-name { width: 100%; }
+  .cp-metabar { font-size: 0.65rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
