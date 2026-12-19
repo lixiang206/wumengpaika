@@ -740,6 +740,8 @@
 let cpState = null;
 let chartPlayerDomReady = false;
 let cpRenderer = null;
+let cpFpsSampleAt = 0;
+let cpFpsFrames = 0;
 const lxnsChartTextCache = new Map();
   const CHART_TYPE_COLORS = ['#6cd3ff', '#ffd166', '#ff7fbe', '#bf9aff', '#ff657c'];
   const CHART_TYPE_NAMES = ['TAP', 'HOLD', 'SLIDE', 'TOUCH', 'BREAK'];
@@ -751,8 +753,13 @@ const lxnsChartTextCache = new Map();
   let keyAudioCtx = null;
   let keyAudioBuffers = null;
   let keyAudioPromise = null;
-  const KEY_SOUND_URLS = ['assets/chart/key-tap.wav', 'assets/chart/key-slide.wav', 'assets/chart/key-touch.wav', 'assets/chart/key-break.wav'];
-  const KEY_SOUND_CAT = [0, 0, 1, 2, 3];
+  const KEY_SOUND_FILES = [
+    ['answer', 'assets/chart/answer.wav'], ['tap', 'assets/chart/tap.wav'], ['slide', 'assets/chart/slide.wav'],
+    ['touch', 'assets/chart/touch.wav'], ['break', 'assets/chart/break.wav'], ['ex', 'assets/chart/ex.wav'],
+    ['cheer', 'assets/chart/cheer.wav'], ['breakSlide', 'assets/chart/break_slide.wav'],
+    ['breakSlideCheer', 'assets/chart/break_slide_cheer.wav'], ['touchHold', 'assets/chart/touch_hold.wav']
+  ];
+  const KEY_SOUND_GAIN = { answer: 0.34, tap: 0.8, slide: 0.62, touch: 0.78, break: 0.9, ex: 0.78, cheer: 0.46, breakSlide: 0.62, breakSlideCheer: 0.46, touchHold: 0.62 };
   function loadChartSprites() {
     if (chartSprites) return Promise.resolve(chartSprites);
     if (!chartSpritesPromise) {
@@ -774,32 +781,56 @@ const lxnsChartTextCache = new Map();
     if (keyAudioBuffers) return Promise.resolve(keyAudioBuffers);
     if (!keyAudioPromise) {
       keyAudioPromise = (async () => {
-        const buffers = await Promise.all(KEY_SOUND_URLS.map(async (url) => {
+        const entries = await Promise.all(KEY_SOUND_FILES.map(async ([name, url]) => {
           const res = await fetch(url); if (!res.ok) throw new Error('HTTP ' + res.status);
-          return await ctx.decodeAudioData(await res.arrayBuffer());
+          return [name, await ctx.decodeAudioData(await res.arrayBuffer())];
         }));
+        const buffers = {};
+        for (const [name, buf] of entries) buffers[name] = buf;
         keyAudioBuffers = buffers;
         return buffers;
       })().catch(() => { keyAudioPromise = null; return null; });
     }
     return keyAudioPromise;
   }
-  function playKeySound(s, cat) {
+  function playKeyVoice(s, name) {
     if (!s.keySoundOn || !keyAudioCtx || !keyAudioBuffers) return;
-    const buf = keyAudioBuffers[KEY_SOUND_CAT[cat] || 0];
+    const buf = keyAudioBuffers[name];
     if (!buf) return;
     if (keyAudioCtx.state === 'suspended') { keyAudioCtx.resume().catch(() => {}); }
     const src = keyAudioCtx.createBufferSource();
     src.buffer = buf;
     const gain = keyAudioCtx.createGain();
-    gain.gain.value = (s.keyVolume == null ? 0.6 : s.keyVolume) * (cat === 2 ? 0.62 : cat === 4 ? 0.9 : 0.78);
+    gain.gain.value = (s.keyVolume == null ? 0.6 : s.keyVolume) * (KEY_SOUND_GAIN[name] || 0.7);
     src.connect(gain); gain.connect(keyAudioCtx.destination);
     try { src.start(); } catch (e) { /* ignore */ }
   }
+  function playKeyVoices(s, ev) {
+    if (!ev) return;
+    if (ev.hasBaseSound) playKeyVoice(s, 'answer');
+    if (ev.hasTapJudgeSound || ev.hasHoldEndSound) playKeyVoice(s, 'tap');
+    if (ev.hasExJudgeSound) playKeyVoice(s, 'ex');
+    if (ev.hasBreakJudgeSound) { playKeyVoice(s, 'break'); playKeyVoice(s, 'cheer'); }
+    if (ev.hasTouchSound || ev.hasTouchHoldSound || ev.hasTouchHoldEndSound) playKeyVoice(s, 'touch');
+    if (ev.hasTouchHoldSound) playKeyVoice(s, 'touchHold');
+    if (ev.hasSlideSound) playKeyVoice(s, 'slide');
+    if (ev.hasBreakSlideSound) playKeyVoice(s, 'breakSlide');
+    if (ev.hasBreakSlideCheerSound) playKeyVoice(s, 'breakSlideCheer');
+  }
+  function playLegacyKeySound(s, cat) {
+    playKeyVoice(s, ['tap', 'tap', 'slide', 'touch', 'break'][cat] || 'tap');
+  }
   function playKeySoundsBetween(s, from, to) {
     if (!s.keySoundOn || to <= from || to - from > 0.4) return;
+    if (s.lxAudioEvents && s.lxAudioEvents.length) {
+      for (const ev of s.lxAudioEvents) {
+        if (ev.time > to) break;
+        if (ev.time > from) playKeyVoices(s, ev);
+      }
+      return;
+    }
     for (const ev of s.events) {
-      if (ev.time > from && ev.time <= to) playKeySound(s, ev.cat);
+      if (ev.time > from && ev.time <= to) playLegacyKeySound(s, ev.cat);
     }
   }
   function ensureHcaWasm() {
@@ -1080,7 +1111,7 @@ const lxnsChartTextCache = new Map();
     if (cpState) closeChartPlayer();
     stopDensityPlayback();
     const d = song.charts.some((c) => c.d === chartD) ? chartD : song.charts[song.charts.length - 1].d;
-    cpState = { song, chartD: d, events: [], segs: [], res: 384, duration: 0, time: 0, playing: false, speed: 1, offset: 0, raf: 0, lastTs: 0, loading: true, loadToken: 0, audio: null, audioName: '', audioObjectUrl: null, audioSource: '', keySoundOn: true, keyVolume: 0.6, sfxCursor: 0, lxChart: null, lxTimeline: null };
+    cpState = { song, chartD: d, events: [], segs: [], res: 384, duration: 0, time: 0, playing: false, speed: 1, offset: 0, raf: 0, lastTs: 0, loading: true, loadToken: 0, audio: null, audioName: '', audioObjectUrl: null, audioSource: '', keySoundOn: true, keyVolume: 0.6, sfxCursor: 0, lxChart: null, lxTimeline: null, lxAudioEvents: null };
     const root = document.getElementById('chart-player');
     root.hidden = false;
     if (cpRenderer) cpRenderer.resize();
@@ -1146,10 +1177,12 @@ const lxnsChartTextCache = new Map();
     s.chartD = chartD;
     s.loading = true;
     s.time = 0;
+    if (cpRenderer) cpRenderer.setFps(0);
     s.events = [];
     s.duration = 0;
     s.lxChart = null;
     s.lxTimeline = null;
+    s.lxAudioEvents = null;
     document.getElementById('cp-chart').value = chartD;
     const loadEl = document.getElementById('cp-loading');
     loadEl.style.display = 'flex'; loadEl.textContent = '谱面载入中…';
@@ -1171,6 +1204,11 @@ const lxnsChartTextCache = new Map();
       if (cpState !== s || token !== s.loadToken) return;
       s.lxChart = lxChart;
       s.lxTimeline = lxChart ? window.LXNSChartEngine.TimingTimeline.fromChart(lxChart) : null;
+      if (lxChart && window.LXNSChartEngine.prepareAudioEvents) {
+        const leadInMs = 60000 * 4 / (Number(lxChart.bpm) || 1);
+        const firstMs = lxChart.firstMs || 0;
+        s.lxAudioEvents = window.LXNSChartEngine.prepareAudioEvents(lxChart.notes).map((ev) => ({ ...ev, time: (ev.timeMs - leadInMs + firstMs) / 1000 }));
+      }
       await loadChartSprites();
       if (cpState !== s || token !== s.loadToken) return;
       const last = s.events[s.events.length - 1];
@@ -1340,6 +1378,15 @@ const lxnsChartTextCache = new Map();
       s.time += dt * s.speed;
     }
     if (s.time < 0) s.time = 0;
+    cpFpsFrames++;
+    if (cpFpsSampleAt) {
+      const elapsed = ts - cpFpsSampleAt;
+      if (elapsed >= 500) {
+        if (cpRenderer) cpRenderer.setFps(Math.round(cpFpsFrames * 1000 / elapsed));
+        cpFpsSampleAt = ts;
+        cpFpsFrames = 0;
+      }
+    }
     const sfxTo = Math.min(s.time, s.duration || s.time);
     playKeySoundsBetween(s, fromTime, sfxTo);
     s.sfxCursor = s.time;
@@ -1360,6 +1407,8 @@ const lxnsChartTextCache = new Map();
     s.sfxCursor = s.time;
     s.playing = true;
     if (cpRenderer) cpRenderer.setIsPlaying(true);
+    cpFpsSampleAt = performance.now();
+    cpFpsFrames = 0;
     s.lastTs = performance.now();
     const kctx = getKeyAudioContext();
     if (kctx && kctx.state === 'suspended') kctx.resume().catch(() => {});
@@ -2636,7 +2685,7 @@ const lxnsChartTextCache = new Map();
     if (!w) { toast('浏览器阻止了打印窗口，请允许弹窗后重试'); return; }
     w.document.open();
     w.document.write('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><base href="' + document.baseURI + '"><title>打印</title>' +
-      '<link rel="stylesheet" href="styles.css?v=20261219-9"><style>body{background:#fff!important;padding:24px!important;display:block!important}.modal{position:static!important;width:100%!important;max-height:none!important;overflow:visible!important;box-shadow:none!important;padding:0!important;border:0!important;background:#fff!important;display:block!important}.modal-close,.modal-print-btn,.modal-actions,.chart-scroll-hint,.chart-note{display:none!important}.print-title{font:12px sans-serif;color:#888;margin-bottom:12px}.modal *{max-width:100%}.modal .chart-table-wrap{overflow:visible!important}@media print{@page{margin:12mm}}</style></head><body><div class="print-title">枕梦收藏品查询网站 · 详情打印</div>' +
+      '<link rel="stylesheet" href="styles.css?v=20261219-10"><style>body{background:#fff!important;padding:24px!important;display:block!important}.modal{position:static!important;width:100%!important;max-height:none!important;overflow:visible!important;box-shadow:none!important;padding:0!important;border:0!important;background:#fff!important;display:block!important}.modal-close,.modal-print-btn,.modal-actions,.chart-scroll-hint,.chart-note{display:none!important}.print-title{font:12px sans-serif;color:#888;margin-bottom:12px}.modal *{max-width:100%}.modal .chart-table-wrap{overflow:visible!important}@media print{@page{margin:12mm}}</style></head><body><div class="print-title">枕梦收藏品查询网站 · 详情打印</div>' +
       clone.outerHTML + '</body></html>');
     w.document.close();
     setTimeout(() => { try { w.focus(); w.print(); } catch (e) { /* ignore */ } }, 450);

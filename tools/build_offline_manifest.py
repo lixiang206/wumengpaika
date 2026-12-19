@@ -20,7 +20,7 @@ def main():
     urls.append("favicon.svg")
     total = sum(os.path.getsize(os.path.join(project, u)) for u in urls if os.path.isfile(os.path.join(project, u)))
     with open(args.out, "w", encoding="utf-8") as f:
-        json.dump({"version": "20261219-9", "bytes": total, "urls": urls}, f, ensure_ascii=False, separators=(",", ":"))
+        json.dump({"version": "20261219-10", "bytes": total, "urls": urls}, f, ensure_ascii=False, separators=(",", ":"))
     print("assets", len(urls), "bytes", total, "=", round(total / 1048576, 1), "MiB")
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 /* 枕梦收藏品查询网站 - service worker (PWA offline shell + lazily cached images) */
-const VERSION = '20261219-9';
+const VERSION = '20261219-10';
 const SHELL_CACHE = 'zm-shell-' + VERSION;
 const RUNTIME_CACHE = 'zm-runtime-' + VERSION;
 const CORE = [
@@ -16,10 +16,16 @@ const CORE = [
   './assets/chart/slide.png',
   './assets/chart/touch.png',
   './assets/chart/break.png',
-  './assets/chart/key-tap.wav',
-  './assets/chart/key-slide.wav',
-  './assets/chart/key-touch.wav',
-  './assets/chart/key-break.wav',
+  './assets/chart/answer.wav',
+  './assets/chart/tap.wav',
+  './assets/chart/slide.wav',
+  './assets/chart/touch.wav',
+  './assets/chart/break.wav',
+  './assets/chart/ex.wav',
+  './assets/chart/cheer.wav',
+  './assets/chart/break_slide.wav',
+  './assets/chart/break_slide_cheer.wav',
+  './assets/chart/touch_hold.wav',
   './assets/chart/hca-browser.js',
   './assets/chart/hca_wasm_bg.wasm',
   './assets/chart/lxns-engine.js',
