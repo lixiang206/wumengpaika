@@ -1102,6 +1102,7 @@ const lxnsChartTextCache = new Map();
           '<span class="cp-time" id="cp-time">0:00 / 0:00</span>' +
           '<input class="cp-seek" id="cp-seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="谱面回放进度">' +
           '<label class="cp-speed"><span>速度</span><select id="cp-speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label>' +
+          '<label class="cp-note-speed"><span>音符流速</span><input id="cp-note-speed" type="range" min="3" max="9" step="0.5" value="6" aria-label="音符流速"><span id="cp-note-speed-val">6.0</span></label>' +
           '<span class="cp-bpm" id="cp-bpm"></span>' +
           '<label class="cp-key-toggle"><input id="cp-key-on" type="checkbox" checked><span>key音</span></label>' +
           '<input class="cp-key-vol" id="cp-key-volume" type="range" min="0" max="1" step="0.05" value="1" aria-label="key音音量">' +
@@ -1141,6 +1142,14 @@ const lxnsChartTextCache = new Map();
       cpState.speed = parseFloat(e.target.value) || 1;
       if (cpState.audio) cpState.audio.playbackRate = cpState.speed;
       resetChartKeyCursor(cpState, cpState.time);
+    });
+    root.querySelector('#cp-note-speed').addEventListener('input', (e) => {
+      if (!cpState) return;
+      const v = Math.max(3, Math.min(9, parseFloat(e.target.value) || 6));
+      cpState.noteSpeed = v;
+      if (cpRenderer) cpRenderer.setHiSpeed(v);
+      const out = document.getElementById('cp-note-speed-val'); if (out) out.textContent = v.toFixed(1);
+      drawChartPlayer();
     });
     root.querySelector('#cp-seek').addEventListener('input', (e) => { if (cpState) seekChartPlayer(parseFloat(e.target.value) || 0); });
     root.querySelector('#cp-offset').addEventListener('input', (e) => {
@@ -1197,7 +1206,7 @@ const lxnsChartTextCache = new Map();
     if (cpState) closeChartPlayer();
     stopDensityPlayback();
     const d = song.charts.some((c) => c.d === chartD) ? chartD : song.charts[song.charts.length - 1].d;
-    cpState = { song, chartD: d, events: [], segs: [], res: 384, duration: 0, time: 0, playing: false, speed: 1, offset: 0, raf: 0, lastTs: 0, loading: true, loadToken: 0, audio: null, audioName: '', audioObjectUrl: null, audioSource: '', keySoundOn: true, keyVolume: 1, audioVolume: 0.8, sfxCursor: 0, lxChart: null, lxTimeline: null, lxAudioEvents: null, exEvents: [], keyEvents: [], keyCursor: 0, keyVoices: new Set() };
+    cpState = { song, chartD: d, events: [], segs: [], res: 384, duration: 0, time: 0, playing: false, speed: 1, noteSpeed: 6, offset: 0, raf: 0, lastTs: 0, loading: true, loadToken: 0, audio: null, audioName: '', audioObjectUrl: null, audioSource: '', keySoundOn: true, keyVolume: 1, audioVolume: 0.8, sfxCursor: 0, lxChart: null, lxTimeline: null, lxAudioEvents: null, exEvents: [], keyEvents: [], keyCursor: 0, keyVoices: new Set() };
     const root = document.getElementById('chart-player');
     root.hidden = false;
     if (cpRenderer) cpRenderer.resize();
@@ -1207,6 +1216,9 @@ const lxnsChartTextCache = new Map();
     sel.value = d;
     document.getElementById('cp-meta').textContent = song.artist || '';
     document.getElementById('cp-speed').value = '1';
+    document.getElementById('cp-note-speed').value = '6';
+    document.getElementById('cp-note-speed-val').textContent = '6.0';
+    if (cpRenderer) cpRenderer.setHiSpeed(6);
     document.getElementById('cp-offset').value = '0';
     document.getElementById('cp-online-status').textContent = '';
     document.getElementById('cp-audio-name').textContent = '未载入音频（可静音看谱面）';
@@ -1432,7 +1444,7 @@ const lxnsChartTextCache = new Map();
       ctx.fillText(String(i + 1), bx, by + 1);
     }
     ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.beginPath(); ctx.arc(cx, cy, 3, 0, Math.PI * 2); ctx.fill();
-    const now = s.time, win = 1.65, r0 = R * 0.12, base = R * 0.26;
+    const now = s.time, win = 1.65 * 6 / (s.noteSpeed || 6), r0 = R * 0.12, base = R * 0.26;
     let passed = 0, breakPassed = 0, touchPassed = 0, breakTotal = 0, touchTotal = 0;
     for (const ev of s.events) {
       if (ev.time <= now) { passed++; if (ev.cat === 4) breakPassed++; else if (ev.cat === 3) touchPassed++; }
@@ -2816,7 +2828,7 @@ const lxnsChartTextCache = new Map();
     if (!w) { toast('浏览器阻止了打印窗口，请允许弹窗后重试'); return; }
     w.document.open();
     w.document.write('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><base href="' + document.baseURI + '"><title>打印</title>' +
-      '<link rel="stylesheet" href="styles.css?v=20261219-19"><style>body{background:#fff!important;padding:24px!important;display:block!important}.modal{position:static!important;width:100%!important;max-height:none!important;overflow:visible!important;box-shadow:none!important;padding:0!important;border:0!important;background:#fff!important;display:block!important}.modal-close,.modal-print-btn,.modal-actions,.chart-scroll-hint,.chart-note{display:none!important}.print-title{font:12px sans-serif;color:#888;margin-bottom:12px}.modal *{max-width:100%}.modal .chart-table-wrap{overflow:visible!important}@media print{@page{margin:12mm}}</style></head><body><div class="print-title">枕梦收藏品查询网站 · 详情打印</div>' +
+      '<link rel="stylesheet" href="styles.css?v=20261219-20"><style>body{background:#fff!important;padding:24px!important;display:block!important}.modal{position:static!important;width:100%!important;max-height:none!important;overflow:visible!important;box-shadow:none!important;padding:0!important;border:0!important;background:#fff!important;display:block!important}.modal-close,.modal-print-btn,.modal-actions,.chart-scroll-hint,.chart-note{display:none!important}.print-title{font:12px sans-serif;color:#888;margin-bottom:12px}.modal *{max-width:100%}.modal .chart-table-wrap{overflow:visible!important}@media print{@page{margin:12mm}}</style></head><body><div class="print-title">枕梦收藏品查询网站 · 详情打印</div>' +
       clone.outerHTML + '</body></html>');
     w.document.close();
     setTimeout(() => { try { w.focus(); w.print(); } catch (e) { /* ignore */ } }, 450);

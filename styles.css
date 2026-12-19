@@ -956,6 +956,9 @@ kbd { display: inline-block; padding: 0 5px; border-radius: 5px; border: 1px sol
 .cp-key-toggle { display: inline-flex; align-items: center; gap: 4px; color: #ffd0e9; font-size: 0.7rem; font-weight: 700; white-space: nowrap; }
 .cp-key-toggle input { accent-color: #ff8bc7; }
 .cp-key-vol { width: 68px; height: 4px; accent-color: #ff8bc7; }
+.cp-note-speed { display: inline-flex; align-items: center; gap: 4px; color: #cdb9e5; font-size: 0.69rem; font-weight: 600; white-space: nowrap; }
+.cp-note-speed input { width: 68px; height: 4px; accent-color: #b69bff; }
+#cp-note-speed-val { color: #eab4ff; font-family: var(--mono); font-size: 0.7rem; min-width: 22px; }
 .cp-vol-label { display: inline-flex; align-items: center; gap: 4px; color: #ffd0e9; font-size: 0.7rem; font-weight: 700; white-space: nowrap; }
 .cp-audio-vol { accent-color: #9ad4ff; }
 .cp-audio-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 9px; padding-top: 9px; border-top: 1px solid rgba(255, 255, 255, 0.1); color: #cdb9e5; font-size: 0.68rem; }
