@@ -849,7 +849,7 @@
       const blob = new Blob([wav], { type: 'audio/wav' });
       const url = URL.createObjectURL(blob);
       attachChartAudio(url, file.name, 'official', url);
-      if (st) st.textContent = '已用官方 AWB 解码：' + file.name + '（游戏原始音源，与谱面同源）。';
+      if (st) st.textContent = '已载入官方 AWB：' + file.name;
     } catch (err) {
       if (st) st.textContent = '官方 AWB 解码失败：' + (err && err.message || err);
     }
@@ -865,14 +865,14 @@
       await handleOfficialAwbFile(file);
       return true;
     } catch (err) {
-      if (cpState === s && st) st.textContent = 'SoundData 文件夹里没有找到 ' + name + '。可手动选择该乐曲的 .awb 文件。';
+      if (cpState === s && st) st.textContent = 'SoundData 文件夹里没有找到 ' + name + '。';
       return false;
     }
   }
   async function chooseGameSoundDirectory() {
     if (!cpState) return;
     const st = document.getElementById('cp-online-status');
-    if (!('showDirectoryPicker' in window)) { if (st) st.textContent = '当前浏览器不支持选择文件夹，请使用「选择官方 AWB」逐个选择。'; return; }
+    if (!('showDirectoryPicker' in window)) { if (st) st.textContent = '当前浏览器不支持文件夹选择，请用「选择官方 AWB」。'; return; }
     try {
       gameSoundDirHandle = await window.showDirectoryPicker();
       await loadOfficialFromDirectory(false);
@@ -919,7 +919,7 @@
       if (!res.ok) throw new Error('HTTP ' + res.status);
       if (cpState !== s) return false;
       attachChartAudio(url, name, 'lxns');
-      if (st) st.textContent = '已载入 LXNS 在线音源（落雪咖啡屋公开资源 CDN，第三方资源）。';
+      if (st) st.textContent = '已载入 LXNS 在线音源。';
       return true;
     } catch (err) {
       if (cpState === s && st && (!silent || !st.textContent)) st.textContent = 'LXNS 在线音源载入失败：' + (err && err.message || err) + '。可改用官方 AWB 或本地音频。';
@@ -1018,7 +1018,6 @@
           '<label class="cp-offset-label" title="谱面时间 = 音频时间 + 偏移秒数，默认 0；包内没有单独的起始偏移字段">偏移/起始 <input id="cp-offset" type="number" step="0.01" value="0"> 秒</label>' +
           '<span class="cp-audio-name" id="cp-audio-name">未载入音频（可静音看谱面）</span></div>' +
         '<div class="cp-online-status" id="cp-online-status" aria-live="polite"></div>' +
-        '<p class="cp-help"><b>官方音源（推荐，最准确）</b>：「选择官方 AWB」选游戏目录 <code>Sinmai_Data/StreamingAssets/A000/SoundData/musicXXXXXX.awb</code>，或「选择 SoundData 文件夹」后当前/之后的乐曲会自动匹配同名 AWB；浏览器用 HCA 解码器直接播放游戏原始音源，不请求服务器。官方服务器只提供加密的 option / patch 包，没有可用的全曲音频直链接。打开谱面回放时会自动尝试载入 <b>LXNS 公共资源 CDN</b> 的同曲 MP3（assets2.lxns.net，落雪咖啡屋查分器的公开资源），也可先停用或换成官方 AWB。谱面详情里的「查分器完整预览」会嵌入 <b>maimai.lxns.net</b> 的谱面预览（含完整 SLIDE 路径、TOUCH 判定区、打击音效/音频与时间轴，第三方页面，需要联网）。也可选本机 MP3 / WAV / OGG / FLAC / M4A，或用「在线找同曲音源」搜索 MajdataNet 同名玩家上传音频（第三方，不保证覆盖或与官方同版本）。偏移/起始位置可在下方自己填：谱面时间 = 音频时间 + 偏移秒数，默认 0。key音使用 Mai2Cue 的 TAP / SLIDE / TOUCH / BREAK 音效，到达按键时自动播放，可开关或调音量。</p>' +
       '</div>';
     document.body.appendChild(root);
     chartPlayerDomReady = true;
@@ -1424,7 +1423,7 @@
         if (status) status.textContent = 'MajdataNet 上没有找到同名且带 track 音源的谱面。可以换用本地音频。';
       } else {
         attachChartAudio(hit.url, hit.uploader + ' · ' + hit.title, 'majdata');
-        if (status) status.textContent = '已载入 MajdataNet 用户 ' + hit.uploader + ' 上传的音源（第三方，非官方；可能是玩家自制版本）。';
+        if (status) status.textContent = '已载入 MajdataNet 音源：' + hit.uploader;
       }
     } catch (err) {
       if (status) status.textContent = '在线查找失败：' + (err && err.message || err) + '。可改用本地音频。';
@@ -2577,7 +2576,7 @@
     if (!w) { toast('浏览器阻止了打印窗口，请允许弹窗后重试'); return; }
     w.document.open();
     w.document.write('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><base href="' + document.baseURI + '"><title>打印</title>' +
-      '<link rel="stylesheet" href="styles.css?v=20261219-7"><style>body{background:#fff!important;padding:24px!important;display:block!important}.modal{position:static!important;width:100%!important;max-height:none!important;overflow:visible!important;box-shadow:none!important;padding:0!important;border:0!important;background:#fff!important;display:block!important}.modal-close,.modal-print-btn,.modal-actions,.chart-scroll-hint,.chart-note{display:none!important}.print-title{font:12px sans-serif;color:#888;margin-bottom:12px}.modal *{max-width:100%}.modal .chart-table-wrap{overflow:visible!important}@media print{@page{margin:12mm}}</style></head><body><div class="print-title">枕梦收藏品查询网站 · 详情打印</div>' +
+      '<link rel="stylesheet" href="styles.css?v=20261219-8"><style>body{background:#fff!important;padding:24px!important;display:block!important}.modal{position:static!important;width:100%!important;max-height:none!important;overflow:visible!important;box-shadow:none!important;padding:0!important;border:0!important;background:#fff!important;display:block!important}.modal-close,.modal-print-btn,.modal-actions,.chart-scroll-hint,.chart-note{display:none!important}.print-title{font:12px sans-serif;color:#888;margin-bottom:12px}.modal *{max-width:100%}.modal .chart-table-wrap{overflow:visible!important}@media print{@page{margin:12mm}}</style></head><body><div class="print-title">枕梦收藏品查询网站 · 详情打印</div>' +
       clone.outerHTML + '</body></html>');
     w.document.close();
     setTimeout(() => { try { w.focus(); w.print(); } catch (e) { /* ignore */ } }, 450);

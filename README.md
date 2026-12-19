@@ -104,7 +104,7 @@
 - 1,312 张不同曲绘打包为 **17 张 400px WebP 雪碧图**（`assets/music/jackets/`）
 - 首页保留 5 张收藏品预览小图（`assets/previews/`）
 - 谱面回放使用 **5 张原始音符贴图** + **4 个 key 音 WAV** + HCA WASM 解码器（共 12 个文件，`assets/chart/`）
-- 当前总计约 **135 个文件、93.3 MiB**（97,876,985 字节）；其中离线图片资源 95 个、约 81.2 MiB，数据 5 个文件、约 9.7 MiB
+- 当前总计约 **135 个文件、93.3 MiB**（97,875,492 字节）；其中离线图片资源 95 个、约 81.2 MiB，数据 5 个文件、约 9.7 MiB
 - 为适配 Vercel Hobby 的 **100 MB 源文件上传上限**，收藏品雪碧图使用 WebP 质量 78、曲绘雪碧图使用质量 68 重新压缩；分辨率与雪碧图坐标未变。请勿直接添加未压缩大图
 
 > 注：1 个旅行伙伴「希望钥匙」ID `559999` 没有对应图片，页面自动显示占位；称号本来就是文字徽章，用 CSS 渲染。数据为 1.60 客户端主数据中的全部条目（含以后游戏版本标签的条目）。
@@ -199,7 +199,7 @@ python tools/build_pwa_icons.py
 python tools/build_offline_manifest.py
 ```
 
-`--game` 指向包含 `Sinmai_Data/StreamingAssets/A000` 的游戏根目录。更新数据或图片后，请同步修改 `index.html` / `sw.js` 的 `20261219-7` 版本号并重新运行 `build_offline_manifest.py`，避免 Service Worker 使用旧缓存。
+`--game` 指向包含 `Sinmai_Data/StreamingAssets/A000` 的游戏根目录。更新数据或图片后，请同步修改 `index.html` / `sw.js` 的 `20261219-8` 版本号并重新运行 `build_offline_manifest.py`，避免 Service Worker 使用旧缓存。
 
 ## 声明
 
