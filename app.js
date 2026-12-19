@@ -740,6 +740,145 @@
   let chartPlayerDomReady = false;
   const CHART_TYPE_COLORS = ['#6cd3ff', '#ffd166', '#ff7fbe', '#bf9aff', '#ff657c'];
   const CHART_TYPE_NAMES = ['TAP', 'HOLD', 'SLIDE', 'TOUCH', 'BREAK'];
+  const CHART_SPRITE_URLS = ['assets/chart/tap.png', 'assets/chart/hold.png', 'assets/chart/slide.png', 'assets/chart/touch.png', 'assets/chart/break.png'];
+  let chartSprites = null;
+  let chartSpritesPromise = null;
+  let gameSoundDirHandle = null;
+  let hcaWasmPromise = null;
+  let keyAudioCtx = null;
+  let keyAudioBuffers = null;
+  let keyAudioPromise = null;
+  const KEY_SOUND_URLS = ['assets/chart/key-tap.wav', 'assets/chart/key-slide.wav', 'assets/chart/key-touch.wav', 'assets/chart/key-break.wav'];
+  const KEY_SOUND_CAT = [0, 0, 1, 2, 3];
+  function loadChartSprites() {
+    if (chartSprites) return Promise.resolve(chartSprites);
+    if (!chartSpritesPromise) {
+      chartSpritesPromise = Promise.all(CHART_SPRITE_URLS.map((url) => loadCardImage(url).catch(() => null))).then((arr) => { chartSprites = arr; return arr; });
+    }
+    return chartSpritesPromise;
+  }
+  function getKeyAudioContext() {
+    if (!keyAudioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      keyAudioCtx = new AC();
+    }
+    return keyAudioCtx;
+  }
+  function preloadKeySounds() {
+    const ctx = getKeyAudioContext();
+    if (!ctx) return Promise.resolve(null);
+    if (keyAudioBuffers) return Promise.resolve(keyAudioBuffers);
+    if (!keyAudioPromise) {
+      keyAudioPromise = (async () => {
+        const buffers = await Promise.all(KEY_SOUND_URLS.map(async (url) => {
+          const res = await fetch(url); if (!res.ok) throw new Error('HTTP ' + res.status);
+          return await ctx.decodeAudioData(await res.arrayBuffer());
+        }));
+        keyAudioBuffers = buffers;
+        return buffers;
+      })().catch(() => { keyAudioPromise = null; return null; });
+    }
+    return keyAudioPromise;
+  }
+  function playKeySound(s, cat) {
+    if (!s.keySoundOn || !keyAudioCtx || !keyAudioBuffers) return;
+    const buf = keyAudioBuffers[KEY_SOUND_CAT[cat] || 0];
+    if (!buf) return;
+    if (keyAudioCtx.state === 'suspended') { keyAudioCtx.resume().catch(() => {}); }
+    const src = keyAudioCtx.createBufferSource();
+    src.buffer = buf;
+    const gain = keyAudioCtx.createGain();
+    gain.gain.value = (s.keyVolume == null ? 0.6 : s.keyVolume) * (cat === 2 ? 0.62 : cat === 4 ? 0.9 : 0.78);
+    src.connect(gain); gain.connect(keyAudioCtx.destination);
+    try { src.start(); } catch (e) { /* ignore */ }
+  }
+  function playKeySoundsBetween(s, from, to) {
+    if (!s.keySoundOn || to <= from || to - from > 0.4) return;
+    for (const ev of s.events) {
+      if (ev.time > from && ev.time <= to) playKeySound(s, ev.cat);
+    }
+  }
+  function ensureHcaWasm() {
+    if (!window.ChartHCA) return Promise.reject(new Error('HCA 解码脚本未加载'));
+    if (!hcaWasmPromise) hcaWasmPromise = window.ChartHCA.init('assets/chart/hca_wasm_bg.wasm').catch((err) => { hcaWasmPromise = null; throw err; });
+    return hcaWasmPromise;
+  }
+  function afs2FirstFile(buffer) {
+    if (buffer.byteLength < 16) throw new Error('AWB 文件太小');
+    if (String.fromCharCode(...new Uint8Array(buffer, 0, 4)) !== 'AFS2') throw new Error('不是 AFS2 (.awb) 文件');
+    const view = new DataView(buffer);
+    let pos = 4;
+    pos += 1; // version
+    const offsetSize = view.getUint8(pos); pos += 1;
+    const waveidAlign = view.getUint16(pos, true); pos += 2;
+    const fileCount = view.getUint32(pos, true); pos += 4;
+    const offsetAlign = view.getUint16(pos, true); pos += 2;
+    const key = view.getUint16(pos, true); pos += 2;
+    if (!fileCount) throw new Error('AFS2 中没有音频');
+    pos += waveidAlign * fileCount;
+    const readOffset = () => { const n = offsetSize === 2 ? view.getUint16(pos, true) : offsetSize === 4 ? view.getUint32(pos, true) : 0; pos += offsetSize; return n; };
+    if (offsetSize !== 2 && offsetSize !== 4) throw new Error('AFS2 offsetSize 不支持');
+    let start = readOffset();
+    const alignUp = (n) => { if (!offsetAlign) return n; const m = n % offsetAlign; return m ? n + offsetAlign - m : n; };
+    start = alignUp(start);
+    for (let i = 0; i < fileCount; i++) {
+      const end = readOffset();
+      if (i === 0) {
+        if (end <= start || end > buffer.byteLength) throw new Error('AFS2 音频范围无效');
+        return { start, end, key, fileCount };
+      }
+      start = alignUp(end);
+    }
+    throw new Error('AFS2 没有文件');
+  }
+  async function decodeOfficialAwb(buffer) {
+    await ensureHcaWasm();
+    const info = afs2FirstFile(buffer);
+    return window.ChartHCA.decodeHca(new Uint8Array(buffer, info.start, info.end - info.start), 0x7F4551499DF55E68n, info.key);
+  }
+  function expectedAwbName(song) { return 'music' + String(song.cueId || song.id).padStart(6, '0') + '.awb'; }
+  async function handleOfficialAwbFile(file) {
+    const s = cpState; if (!s) return;
+    const st = document.getElementById('cp-online-status');
+    if (st) st.textContent = '正在解码官方 AWB：' + file.name + '…';
+    try {
+      const wav = await decodeOfficialAwb(await file.arrayBuffer());
+      if (cpState !== s) return;
+      const blob = new Blob([wav], { type: 'audio/wav' });
+      const url = URL.createObjectURL(blob);
+      attachChartAudio(url, file.name, 'official', url);
+      if (st) st.textContent = '已用官方 AWB 解码：' + file.name + '（游戏原始音源，与谱面同源）。';
+    } catch (err) {
+      if (st) st.textContent = '官方 AWB 解码失败：' + (err && err.message || err);
+    }
+  }
+  async function loadOfficialFromDirectory(silent) {
+    const s = cpState; if (!s || !gameSoundDirHandle) return false;
+    const st = document.getElementById('cp-online-status');
+    const name = expectedAwbName(s.song);
+    try {
+      const fh = await gameSoundDirHandle.getFileHandle(name);
+      const file = await fh.getFile();
+      if (cpState !== s) return false;
+      await handleOfficialAwbFile(file);
+      return true;
+    } catch (err) {
+      if (cpState === s && st) st.textContent = 'SoundData 文件夹里没有找到 ' + name + '。可手动选择该乐曲的 .awb 文件。';
+      return false;
+    }
+  }
+  async function chooseGameSoundDirectory() {
+    if (!cpState) return;
+    const st = document.getElementById('cp-online-status');
+    if (!('showDirectoryPicker' in window)) { if (st) st.textContent = '当前浏览器不支持选择文件夹，请使用「选择官方 AWB」逐个选择。'; return; }
+    try {
+      gameSoundDirHandle = await window.showDirectoryPicker();
+      await loadOfficialFromDirectory(false);
+    } catch (err) {
+      if (err && err.name !== 'AbortError' && st) st.textContent = '选择 SoundData 文件夹失败：' + (err.message || err);
+    }
+  }
   async function loadChartNotesData() {
     if (chartNotesData) return chartNotesData;
     if (!chartNotesPromise) {
@@ -810,23 +949,27 @@
           '<button class="cp-close" type="button" data-cp-close="true" aria-label="关闭谱面回放">×</button></div>' +
         '<div class="cp-metabar"><label class="cp-field"><span>难度</span><select id="cp-chart"></select></label>' +
           '<span class="cp-meta" id="cp-meta"></span><span class="cp-warning">简化谱面 · 非官方 · 无视频</span></div>' +
-        '<div class="chart-player-stage"><canvas id="chart-player-canvas" width="1200" height="540" aria-label="谱面音符轨道回放"></canvas>' +
+        '<div class="chart-player-stage"><canvas id="chart-player-canvas" width="1000" height="560" aria-label="圆形谱面回放"></canvas>' +
           '<div class="cp-loading" id="cp-loading">谱面载入中…</div>' +
           '<div class="cp-legend"><span class="cp-legend-title">音符类型</span>' +
-            CHART_TYPE_NAMES.map((nm, i) => '<span class="cp-legend-item"><i style="background:' + CHART_TYPE_COLORS[i] + '"></i>' + nm + '</span>').join('') +
-          '<span class="cp-legend-note">8 轨下落 · 简化渲染（不还原完整 SLIDE 轨迹 / TOUCH 区域）</span></div></div>' +
+            CHART_TYPE_NAMES.map((nm, i) => '<span class="cp-legend-item"><img class="cp-legend-icon" src="assets/chart/' + ['tap', 'hold', 'slide', 'touch', 'break'][i] + '.png" alt="">' + nm + '</span>').join('') +
+          '<span class="cp-legend-note">圆环预览 · 1=右上，顺时针 2–8，8=左上 · 简化渲染（未还原完整 SLIDE 轨迹 / TOUCH 传感器区）</span></div></div>' +
         '<div class="cp-controls"><button class="cp-btn cp-btn-primary" id="cp-play" type="button">▶ 播放</button>' +
           '<span class="cp-time" id="cp-time">0:00 / 0:00</span>' +
           '<input class="cp-seek" id="cp-seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="谱面回放进度">' +
           '<label class="cp-speed"><span>速度</span><select id="cp-speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="1.5">1.5×</option><option value="2">2×</option></select></label>' +
-          '<span class="cp-bpm" id="cp-bpm"></span></div>' +
-        '<div class="cp-audio-row"><label class="cp-file-btn">选择本地音频<input id="cp-audio-file" type="file" accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a"></label>' +
+          '<span class="cp-bpm" id="cp-bpm"></span>' +
+          '<label class="cp-key-toggle"><input id="cp-key-on" type="checkbox" checked><span>key音</span></label>' +
+          '<input class="cp-key-vol" id="cp-key-volume" type="range" min="0" max="1" step="0.05" value="0.6" aria-label="key音音量"></div>' +
+        '<div class="cp-audio-row"><label class="cp-file-btn">选择官方 AWB<input id="cp-awb-file" type="file" accept=".awb"></label>' +
+          '<button class="cp-btn" id="cp-sounddir" type="button">选择 SoundData 文件夹</button>' +
+          '<label class="cp-file-btn">选择本地音频<input id="cp-audio-file" type="file" accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a"></label>' +
           '<button class="cp-btn" id="cp-online" type="button">在线找同曲音源</button>' +
           '<button class="cp-btn" id="cp-audio-clear" type="button" hidden>清除音源</button>' +
-          '<label class="cp-offset-label">偏移 <input id="cp-offset" type="number" step="0.05" value="0"> 秒</label>' +
+          '<label class="cp-offset-label" title="谱面时间 = 音频时间 + 偏移秒数，默认 0；包内没有单独的起始偏移字段">偏移/起始 <input id="cp-offset" type="number" step="0.01" value="0"> 秒</label>' +
           '<span class="cp-audio-name" id="cp-audio-name">未载入音频（可静音看谱面）</span></div>' +
         '<div class="cp-online-status" id="cp-online-status" aria-live="polite"></div>' +
-        '<p class="cp-help">音频：可选本机 MP3 / WAV / OGG / FLAC / M4A（浏览器原生支持的文件），不会上传。也可以按「在线找同曲音源」从第三方 MajdataNet 查找同名的玩家上传音频（会发送曲名到该站；不保证每首歌都有，且不一定是官方音源）。游戏 SoundData 的 .awb 暂不能直接播放。偏移定义：谱面时间 = 音频时间 + 偏移秒数。</p>' +
+        '<p class="cp-help"><b>官方音源（推荐，最准确）</b>：「选择官方 AWB」选游戏目录 <code>Sinmai_Data/StreamingAssets/A000/SoundData/musicXXXXXX.awb</code>，或「选择 SoundData 文件夹」后当前/之后的乐曲会自动匹配同名 AWB；浏览器用 HCA 解码器直接播放游戏原始音源，不请求服务器。官方服务器只提供加密的 option / patch 包，没有可用的全曲音频直链接。也可选本机 MP3 / WAV / OGG / FLAC / M4A，或用「在线找同曲音源」从第三方 MajdataNet 搜索同名玩家上传音频（第三方，不保证覆盖或与官方同版本）。偏移/起始位置可在下方自己填：谱面时间 = 音频时间 + 偏移秒数，默认 0。key音使用 Mai2Cue 的 TAP / SLIDE / TOUCH / BREAK 音效，到达按键时自动播放，可开关或调音量。</p>' +
       '</div>';
     document.body.appendChild(root);
     chartPlayerDomReady = true;
@@ -841,12 +984,21 @@
       if (cpState.audio) cpState.audio.playbackRate = cpState.speed;
     });
     root.querySelector('#cp-seek').addEventListener('input', (e) => { if (cpState) seekChartPlayer(parseFloat(e.target.value) || 0); });
-    root.querySelector('#cp-offset').addEventListener('input', (e) => { if (cpState) cpState.offset = parseFloat(e.target.value) || 0; });
+    root.querySelector('#cp-offset').addEventListener('input', (e) => { if (cpState) { cpState.offset = parseFloat(e.target.value) || 0; cpState.sfxCursor = cpState.time; } });
     root.querySelector('#cp-audio-file').addEventListener('change', (e) => {
       const f = e.target.files && e.target.files[0];
       if (f && cpState) handleChartAudioFile(f);
       e.target.value = '';
     });
+    root.querySelector('#cp-awb-file').addEventListener('change', (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (f && cpState) handleOfficialAwbFile(f);
+      e.target.value = '';
+    });
+    root.querySelector('#cp-sounddir').addEventListener('click', chooseGameSoundDirectory);
+    if (!('showDirectoryPicker' in window)) root.querySelector('#cp-sounddir').hidden = true;
+    root.querySelector('#cp-key-on').addEventListener('change', (e) => { if (cpState) cpState.keySoundOn = e.target.checked; });
+    root.querySelector('#cp-key-volume').addEventListener('input', (e) => { if (cpState) cpState.keyVolume = parseFloat(e.target.value) || 0; });
     root.querySelector('#cp-online').addEventListener('click', searchOnlineChartAudio);
     root.querySelector('#cp-audio-clear').addEventListener('click', () => {
       if (!cpState) return;
@@ -864,7 +1016,7 @@
     if (cpState) closeChartPlayer();
     stopDensityPlayback();
     const d = song.charts.some((c) => c.d === chartD) ? chartD : song.charts[song.charts.length - 1].d;
-    cpState = { song, chartD: d, events: [], segs: [], res: 384, duration: 0, time: 0, playing: false, speed: 1, offset: 0, raf: 0, lastTs: 0, loading: true, loadToken: 0, audio: null, audioName: '', audioObjectUrl: null, audioSource: '' };
+    cpState = { song, chartD: d, events: [], segs: [], res: 384, duration: 0, time: 0, playing: false, speed: 1, offset: 0, raf: 0, lastTs: 0, loading: true, loadToken: 0, audio: null, audioName: '', audioObjectUrl: null, audioSource: '', keySoundOn: true, keyVolume: 0.6, sfxCursor: 0 };
     const root = document.getElementById('chart-player');
     root.hidden = false;
     document.getElementById('cp-title').textContent = song.name;
@@ -878,8 +1030,12 @@
     document.getElementById('cp-audio-name').textContent = '未载入音频（可静音看谱面）';
     document.getElementById('cp-audio-clear').hidden = true;
     document.getElementById('cp-audio-file').value = '';
+    document.getElementById('cp-awb-file').value = '';
+    document.getElementById('cp-key-on').checked = true;
+    document.getElementById('cp-key-volume').value = '0.6';
     updateChartPlayerUI();
     await loadChartForPlayer(d);
+    if (cpState && cpState.song === song && gameSoundDirHandle) loadOfficialFromDirectory(true);
   }
   function closeChartPlayer() {
     if (!cpState) { const r = document.getElementById('chart-player'); if (r) r.hidden = true; return; }
@@ -913,15 +1069,19 @@
       s.segs = t.segs; s.res = t.res;
       s.events = decodeChartEvents(cd, t.segs, t.res);
       if (!s.events.length) throw new Error('谱面没有音符事件');
+      await loadChartSprites();
+      if (cpState !== s || token !== s.loadToken) return;
       const last = s.events[s.events.length - 1];
       s.duration = last.time + (last.durSec || 0) + 1.2;
       s.time = 0;
+      s.sfxCursor = 0;
       s.loading = false;
       loadEl.style.display = 'none';
       const chart = s.song.charts.find((c) => c.d === chartD);
       document.getElementById('cp-meta').textContent = (chart ? chart.name + ' ' + chart.level + ' · 定数 ' + Number(chart.constant).toFixed(1) + ' · ' : '') + num(s.events.length) + ' 个音符事件';
       updateChartPlayerUI();
       drawChartPlayer();
+      preloadKeySounds();
     } catch (err) {
       if (!cpState || cpState !== s || token !== s.loadToken) return;
       s.loading = false;
@@ -929,12 +1089,16 @@
       updateChartPlayerUI();
     }
   }
-  function chartPlayerBpmAtTime(s, time) {
-    if (!s || !s.segs.length) return '';
+  function chartBpmNumberAtTime(s, time) {
+    if (!s || !s.segs.length) return 0;
     const tick = chartTickAtTime(s.segs, s.res, Math.max(0, time));
     let b = s.segs[0].bpm;
     for (const seg of s.segs) { if (seg.tick <= tick + 0.0001) b = seg.bpm; else break; }
-    return 'BPM ' + (Math.round(b * 100) / 100);
+    return b;
+  }
+  function chartPlayerBpmAtTime(s, time) {
+    if (!s || !s.segs.length) return '';
+    return 'BPM ' + (Math.round(chartBpmNumberAtTime(s, time) * 100) / 100);
   }
   function updateChartPlayerUI() {
     const s = cpState;
@@ -954,24 +1118,19 @@
     const m = Math.floor(t / 60), sec = Math.floor(t % 60);
     return m + ':' + String(sec).padStart(2, '0');
   }
-  function drawChartMarker(ctx, x, y, cat, glow) {
-    const c = CHART_TYPE_COLORS[cat] || '#fff';
+  function chartLaneAngle(lane) { return -Math.PI / 2 + Math.PI / 8 + lane * Math.PI / 4; }
+  function drawChartSprite(ctx, x, y, cat, size, alpha, hot) {
+    const img = chartSprites && chartSprites[cat];
     ctx.save();
-    if (glow) { ctx.shadowColor = c; ctx.shadowBlur = 20; }
-    ctx.fillStyle = c; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 2.4;
-    if (cat === 2) {
-      ctx.beginPath(); ctx.moveTo(x, y - 14); ctx.lineTo(x + 14, y); ctx.lineTo(x, y + 14); ctx.lineTo(x - 14, y); ctx.closePath(); ctx.fill(); ctx.stroke();
-    } else if (cat === 4) {
-      ctx.beginPath();
-      for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5; const r = i % 2 ? 6 : 15; const px = x + Math.cos(a) * r, py = y + Math.sin(a) * r; if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); }
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-    } else if (cat === 3) {
-      ctx.beginPath(); ctx.arc(x, y, 12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.stroke();
-    } else if (cat === 1) {
-      ctx.beginPath(); ctx.arc(x, y, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.globalAlpha = alpha == null ? 1 : alpha;
+    if (hot) { ctx.shadowColor = CHART_TYPE_COLORS[cat] || '#fff'; ctx.shadowBlur = 24; }
+    if (img) {
+      const w = size, h = size * img.height / img.width;
+      ctx.drawImage(img, x - w / 2, y - h / 2, w, h);
     } else {
-      cardRoundRect(ctx, x - 17, y - 9, 34, 18, 9); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = CHART_TYPE_COLORS[cat] || '#fff';
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 2.4;
+      ctx.beginPath(); ctx.arc(x, y, size * 0.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
     ctx.restore();
   }
@@ -981,53 +1140,77 @@
     if (!s || !canvas) return;
     const W = canvas.width, H = canvas.height, ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, W, H);
-    const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, '#211235'); bg.addColorStop(0.55, '#2a1740'); bg.addColorStop(1, '#171529');
+    const cx = W / 2, cy = H * 0.48, R = Math.min(W * 0.2, H * 0.35);
+    const bg = ctx.createRadialGradient(cx, cy, R * 0.12, cx, cy, R * 1.55);
+    bg.addColorStop(0, '#161a2e'); bg.addColorStop(0.55, '#0b0d18'); bg.addColorStop(1, '#03040a');
     ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
-    const left = 56, right = 56, top = 46, hitY = H - 88;
-    const laneW = (W - left - right) / 8;
-    for (let i = 0; i < 8; i++) {
-      const x = left + i * laneW;
-      ctx.fillStyle = i % 2 ? 'rgba(255,255,255,0.035)' : 'rgba(255,255,255,0.06)';
-      ctx.fillRect(x, top, laneW, hitY - top + 10);
-      ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fillRect(x, top, 1, hitY - top + 10);
-      ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 2;
-      ctx.fillStyle = 'rgba(255,255,255,0.08)';
-      ctx.beginPath(); ctx.arc(x + laneW / 2, hitY + 38, 19, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.font = '700 15px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(String(i + 1), x + laneW / 2, hitY + 38);
+    for (const k of [0.33, 0.66]) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.055)'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(cx, cy, R * k, 0, Math.PI * 2); ctx.stroke();
     }
-    const hitGlow = ctx.createLinearGradient(left, 0, W - right, 0);
-    hitGlow.addColorStop(0, 'rgba(255,255,255,0)'); hitGlow.addColorStop(0.15, 'rgba(255,255,255,0.8)'); hitGlow.addColorStop(0.85, 'rgba(255,255,255,0.8)'); hitGlow.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = hitGlow; ctx.fillRect(left - 8, hitY, W - left - right + 16, 2);
-    const now = s.time, win = 1.65, span = hitY - top;
+    for (let i = 0; i < 8; i++) {
+      const a = chartLaneAngle(i);
+      ctx.strokeStyle = 'rgba(255,255,255,0.035)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R); ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(255,255,255,0.93)'; ctx.lineWidth = Math.max(4, R * 0.025);
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
+    // 8 button positions: 1 upper-right, clockwise to 8 upper-left.
+    for (let i = 0; i < 8; i++) {
+      const a = chartLaneAngle(i);
+      const bx = cx + Math.cos(a) * R, by = cy + Math.sin(a) * R;
+      ctx.save();
+      ctx.shadowColor = 'rgba(255,255,255,0.45)'; ctx.shadowBlur = 10;
+      ctx.fillStyle = '#f7f5ff'; ctx.beginPath(); ctx.arc(bx, by, 15, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = '#15131f'; ctx.font = '800 15px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(i + 1), bx, by + 1);
+    }
+    ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.beginPath(); ctx.arc(cx, cy, 3, 0, Math.PI * 2); ctx.fill();
+    const now = s.time, win = 1.65, r0 = R * 0.12, base = R * 0.26;
+    let passed = 0, breakPassed = 0, touchPassed = 0, breakTotal = 0, touchTotal = 0;
     for (const ev of s.events) {
+      if (ev.time <= now) { passed++; if (ev.cat === 4) breakPassed++; else if (ev.cat === 3) touchPassed++; }
+      if (ev.cat === 4) breakTotal++;
+      else if (ev.cat === 3) touchTotal++;
       const diff = ev.time - now;
-      const x = left + ev.lane * laneW + laneW / 2;
+      const ang = chartLaneAngle(ev.lane);
+      const cos = Math.cos(ang), sin = Math.sin(ang);
       if (ev.cat === 1 && ev.durSec > 0) {
-        if (diff > win || diff + ev.durSec < -0.15) continue;
-        if (diff + ev.durSec >= -0.15) {
-          let y = hitY - (diff / win) * span;
-          const tailY = hitY - ((diff + ev.durSec) / win) * span;
-          const y1 = Math.min(y, hitY);
-          if (y1 > tailY) {
-            ctx.save(); ctx.strokeStyle = 'rgba(255,209,102,0.72)'; ctx.lineWidth = 22; ctx.lineCap = 'round';
-            ctx.beginPath(); ctx.moveTo(x, y1); ctx.lineTo(x, Math.max(top - 20, tailY)); ctx.stroke(); ctx.restore();
-          }
-          if (diff > -0.05) drawChartMarker(ctx, x, y, 1, Math.abs(diff) < 0.055);
+        if (diff > win || diff + ev.durSec < -0.02) continue;
+        if (now >= ev.time) {
+          const bx = cx + cos * R, by = cy + sin * R;
+          const rem = Math.max(0.04, Math.min(1, (ev.time + ev.durSec - now) / Math.max(0.01, ev.durSec)));
+          ctx.save(); ctx.strokeStyle = 'rgba(255,209,102,0.68)'; ctx.lineWidth = 7;
+          ctx.beginPath(); ctx.arc(bx, by, 27, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * rem); ctx.stroke(); ctx.restore();
+          drawChartSprite(ctx, bx, by, 1, base * 0.92, 1, false);
           continue;
         }
+        const prog = Math.max(0, Math.min(1, 1 - diff / win));
+        const rr = r0 + (R - r0) * prog;
+        drawChartSprite(ctx, cx + cos * rr, cy + sin * rr, 1, base * (0.52 + 0.48 * prog), 1, diff < 0.055);
+        continue;
       }
-      if (diff > win || diff < -0.05) continue;
-      const y = hitY - (diff / win) * span;
-      drawChartMarker(ctx, x, y, ev.cat, Math.abs(diff) < 0.055);
+      if (diff > win || diff < -0.02) continue;
+      const prog = Math.max(0, Math.min(1, 1 - diff / win));
+      const rr = r0 + (R - r0) * prog;
+      drawChartSprite(ctx, cx + cos * rr, cy + sin * rr, ev.cat, base * (0.52 + 0.48 * prog), 1, diff < 0.055);
     }
-    // subtle top fade
-    const fade = ctx.createLinearGradient(0, 0, 0, top + 36);
-    fade.addColorStop(0, 'rgba(20,12,33,0.9)'); fade.addColorStop(1, 'rgba(20,12,33,0)');
-    ctx.fillStyle = fade; ctx.fillRect(0, 0, W, top + 36);
-    ctx.fillStyle = 'rgba(255,255,255,0.62)'; ctx.font = '600 16px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    ctx.fillText(s.song.name + '  ·  ' + (s.audio ? '音频同步' : '静音预览'), 22, 20);
+    const tickNow = s.segs.length ? chartTickAtTime(s.segs, s.res, Math.max(0, now)) : 0;
+    const res = s.res || 384;
+    const measure = Math.floor(tickNow / res) + 1;
+    const beat = ((tickNow % res) / res * 4) + 1;
+    ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+    ctx.fillStyle = '#ffffff'; ctx.font = '800 30px "Microsoft YaHei", sans-serif';
+    ctx.fillText('BPM: ' + (Math.round(chartBpmNumberAtTime(s, Math.max(0, now)) * 100) / 100), 24, 44);
+    ctx.fillStyle = '#8c96b2'; ctx.font = '600 16px "Microsoft YaHei", sans-serif';
+    ctx.fillText('小节 ' + measure + ' · 拍 ' + beat.toFixed(2) + ' [1/4]', 24, 71);
+    ctx.textAlign = 'right'; ctx.fillStyle = '#ffffff'; ctx.font = '800 28px "Microsoft YaHei", sans-serif';
+    ctx.fillText('连击: ' + num(passed) + ' / ' + num(s.events.length), W - 24, 44);
+    ctx.textAlign = 'left'; ctx.fillStyle = '#ffb447'; ctx.font = '700 23px "Microsoft YaHei", sans-serif';
+    ctx.fillText('BREAK: ' + num(breakPassed) + ' / ' + num(breakTotal), 24, H - 22);
+    ctx.textAlign = 'right'; ctx.fillStyle = '#ffb447';
+    ctx.fillText('TOUCH: ' + num(touchPassed) + ' / ' + num(touchTotal), W - 24, H - 22);
     if (!s.events.length && !s.loading) {
       ctx.fillStyle = 'rgba(255,255,255,0.65)'; ctx.font = '600 20px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'center';
       ctx.fillText('谱面暂无数据', W / 2, H / 2);
@@ -1036,6 +1219,7 @@
   function chartPlayerFrame(ts) {
     const s = cpState;
     if (!s || !s.playing) return;
+    const fromTime = Number.isFinite(s.sfxCursor) ? s.sfxCursor : s.time;
     const dt = Math.min(0.12, Math.max(0, (ts - s.lastTs) / 1000));
     s.lastTs = ts;
     if (s.audio && !s.audio.paused && s.audio.readyState >= 2) {
@@ -1044,6 +1228,9 @@
       s.time += dt * s.speed;
     }
     if (s.time < 0) s.time = 0;
+    const sfxTo = Math.min(s.time, s.duration || s.time);
+    playKeySoundsBetween(s, fromTime, sfxTo);
+    s.sfxCursor = s.time;
     if (s.time >= s.duration) {
       s.time = s.duration;
       pauseChartPlayback();
@@ -1058,8 +1245,12 @@
     const s = cpState;
     if (!s || s.loading || !s.events.length || s.playing) return;
     if (s.time >= s.duration - 0.02) s.time = 0;
+    s.sfxCursor = s.time;
     s.playing = true;
     s.lastTs = performance.now();
+    const kctx = getKeyAudioContext();
+    if (kctx && kctx.state === 'suspended') kctx.resume().catch(() => {});
+    preloadKeySounds();
     if (s.audio) {
       const at = Math.max(0, s.time - s.offset);
       try { if (s.audio.readyState >= 1) s.audio.currentTime = Math.min(Number.isFinite(s.audio.duration) ? s.audio.duration : at, at); } catch (e) { /* ignore */ }
@@ -1075,6 +1266,7 @@
     const s = cpState;
     if (!s) return;
     s.playing = false;
+    s.sfxCursor = s.time;
     if (s.audio) s.audio.pause();
     if (s.raf) { cancelAnimationFrame(s.raf); s.raf = 0; }
     updateChartPlayerUI();
@@ -1087,6 +1279,7 @@
     const s = cpState;
     if (!s) return;
     s.time = Math.max(0, Math.min(s.duration || 0, t));
+    s.sfxCursor = s.time;
     if (s.audio) {
       try {
         const at = Math.max(0, s.time - s.offset);
@@ -1122,7 +1315,7 @@
     });
     s.audio = audio; s.audioName = name; s.audioSource = source; s.audioObjectUrl = objectUrl || null;
     const nameEl = document.getElementById('cp-audio-name');
-    if (nameEl) nameEl.textContent = (source === 'majdata' ? 'MajdataNet 音源 · ' : '本地音频 · ') + name;
+    if (nameEl) nameEl.textContent = (source === 'majdata' ? 'MajdataNet 音源 · ' : source === 'official' ? '官方 AWB 解码 · ' : '本地音频 · ') + name;
     const clear = document.getElementById('cp-audio-clear'); if (clear) clear.hidden = false;
     updateChartPlayerUI();
   }
@@ -2329,7 +2522,7 @@
     if (!w) { toast('浏览器阻止了打印窗口，请允许弹窗后重试'); return; }
     w.document.open();
     w.document.write('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><base href="' + document.baseURI + '"><title>打印</title>' +
-      '<link rel="stylesheet" href="styles.css?v=20261219-5"><style>body{background:#fff!important;padding:24px!important;display:block!important}.modal{position:static!important;width:100%!important;max-height:none!important;overflow:visible!important;box-shadow:none!important;padding:0!important;border:0!important;background:#fff!important;display:block!important}.modal-close,.modal-print-btn,.modal-actions,.chart-scroll-hint,.chart-note{display:none!important}.print-title{font:12px sans-serif;color:#888;margin-bottom:12px}.modal *{max-width:100%}.modal .chart-table-wrap{overflow:visible!important}@media print{@page{margin:12mm}}</style></head><body><div class="print-title">枕梦收藏品查询网站 · 详情打印</div>' +
+      '<link rel="stylesheet" href="styles.css?v=20261219-6"><style>body{background:#fff!important;padding:24px!important;display:block!important}.modal{position:static!important;width:100%!important;max-height:none!important;overflow:visible!important;box-shadow:none!important;padding:0!important;border:0!important;background:#fff!important;display:block!important}.modal-close,.modal-print-btn,.modal-actions,.chart-scroll-hint,.chart-note{display:none!important}.print-title{font:12px sans-serif;color:#888;margin-bottom:12px}.modal *{max-width:100%}.modal .chart-table-wrap{overflow:visible!important}@media print{@page{margin:12mm}}</style></head><body><div class="print-title">枕梦收藏品查询网站 · 详情打印</div>' +
       clone.outerHTML + '</body></html>');
     w.document.close();
     setTimeout(() => { try { w.focus(); w.print(); } catch (e) { /* ignore */ } }, 450);

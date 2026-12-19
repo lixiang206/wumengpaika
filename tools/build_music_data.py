@@ -203,8 +203,18 @@ def main():
             })
             chart_count += 1
         version = t(r, "AddVersion")
+        cue_el = r.find("cueName")
+        cue_id = None
+        if cue_el is not None:
+            try:
+                cue_id = int(cue_el.findtext("id") or 0)
+            except ValueError:
+                cue_id = None
+        if not cue_id:
+            cue_id = mid
         songs.append({
             "id": mid,
+            "cueId": cue_id,
             "name": t(r, "name"),
             "artist": t(r, "artistName"),
             "genre": genre,

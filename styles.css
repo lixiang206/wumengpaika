@@ -942,6 +942,7 @@ kbd { display: inline-block; padding: 0 5px; border-radius: 5px; border: 1px sol
 .cp-legend-title { color: #fff; font-weight: 800; }
 .cp-legend-item { display: inline-flex; align-items: center; gap: 4px; }
 .cp-legend-item i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
+.cp-legend-icon { display: block; width: 17px; height: 17px; object-fit: contain; }
 .cp-legend-note { margin-left: auto; color: #9e87bb; font-size: 0.62rem; }
 .cp-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 9px; margin-top: 10px; }
 .cp-btn { height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.07); color: #f4eaff; font-size: 0.75rem; font-weight: 700; white-space: nowrap; }
@@ -951,6 +952,9 @@ kbd { display: inline-block; padding: 0 5px; border-radius: 5px; border: 1px sol
 .cp-time { color: #dcc8ef; font-family: var(--mono); font-size: 0.7rem; white-space: nowrap; }
 .cp-seek { flex: 1 1 210px; min-width: 100px; height: 4px; accent-color: #ff8bc7; }
 .cp-bpm { color: #eab4ff; font-size: 0.7rem; font-weight: 700; white-space: nowrap; }
+.cp-key-toggle { display: inline-flex; align-items: center; gap: 4px; color: #ffd0e9; font-size: 0.7rem; font-weight: 700; white-space: nowrap; }
+.cp-key-toggle input { accent-color: #ff8bc7; }
+.cp-key-vol { width: 68px; height: 4px; accent-color: #ff8bc7; }
 .cp-audio-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 9px; padding-top: 9px; border-top: 1px solid rgba(255, 255, 255, 0.1); color: #cdb9e5; font-size: 0.68rem; }
 .cp-file-btn { display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border-radius: 999px; border: 1.5px solid rgba(255, 178, 219, 0.6); background: rgba(255, 167, 216, 0.12); color: #ffd5ed; font-size: 0.73rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
 .cp-file-btn:hover { background: rgba(255, 167, 216, 0.2); }
@@ -959,6 +963,8 @@ kbd { display: inline-block; padding: 0 5px; border-radius: 5px; border: 1px sol
 .cp-audio-name { min-width: 0; color: #ffd0e9; overflow-wrap: anywhere; }
 .cp-online-status { min-height: 1.35em; margin-top: 5px; color: #e4c8ff; font-size: 0.68rem; line-height: 1.65; word-break: break-word; }
 .cp-help { margin: 7px 0 0; color: #9e87bb; font-size: 0.63rem; line-height: 1.75; }
+.cp-help code { color: #cdb6e7; font-family: var(--mono); font-size: 0.9em; overflow-wrap: anywhere; }
+.cp-help b { color: #e8d3ff; }
 
 /* ---------- Footer ---------- */
 .site-footer { position: relative; z-index: 1; max-width: 1280px; margin: 0 auto; padding: 16px 24px 42px; text-align: center; color: var(--muted); font-size: 0.78rem; }
