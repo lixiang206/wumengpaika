@@ -761,6 +761,7 @@ const lxnsChartTextCache = new Map();
     ['breakSlideCheer', 'assets/chart/break_slide_cheer.wav'], ['touchHold', 'assets/chart/touch_hold.wav']
   ];
   const KEY_SOUND_GAIN = { answer: 1.2, tap: 2.6, slide: 3.2, touch: 3.0, break: 2.4, ex: 2.4, cheer: 1.5, breakSlide: 2.8, breakSlideCheer: 1.5, touchHold: 2.0 };
+  const KEY_SOUND_LEAD_SEC = 0.05;
   function loadChartSprites() {
     if (chartSprites) return Promise.resolve(chartSprites);
     if (!chartSpritesPromise) {
@@ -804,7 +805,7 @@ const lxnsChartTextCache = new Map();
     }
     return keyAudioPromise;
   }
-  function playKeyVoice(s, name, durationSec) {
+  function playKeyVoice(s, name, durationSec, lateSec) {
     if (!s.keySoundOn || !keyAudioCtx || !keyAudioBuffers) return;
     const buf = keyAudioBuffers[name];
     if (!buf) return;
@@ -814,40 +815,43 @@ const lxnsChartTextCache = new Map();
     const gain = keyAudioCtx.createGain();
     gain.gain.value = (s.keyVolume == null ? 1 : s.keyVolume) * (KEY_SOUND_GAIN[name] || 0.7);
     src.connect(gain); gain.connect(keyAudioMaster || keyAudioCtx.destination);
+    const late = Number.isFinite(lateSec) && lateSec > 0 ? Math.min(lateSec, 0.35) : 0;
+    const offset = Math.min(KEY_SOUND_LEAD_SEC + late, Math.max(0, buf.duration - 0.005));
+    const remain = durationSec > 0 && Number.isFinite(durationSec) ? durationSec - late / (s.speed || 1) : 0;
     try {
-      src.start();
-      if (durationSec > 0 && Number.isFinite(durationSec)) src.stop(keyAudioCtx.currentTime + durationSec);
+      src.start(keyAudioCtx.currentTime, offset);
+      if (remain > 0) src.stop(keyAudioCtx.currentTime + Math.max(0.01, remain));
     } catch (e) { /* ignore */ }
   }
-  function playKeyVoices(s, ev) {
+  function playKeyVoices(s, ev, lateSec) {
     if (!ev) return;
-    if (ev.hasBaseSound) playKeyVoice(s, 'answer');
-    if (ev.hasTapJudgeSound || ev.hasHoldEndSound) playKeyVoice(s, 'tap');
-    if (ev.hasExJudgeSound) playKeyVoice(s, 'ex');
-    if (ev.hasBreakJudgeSound) { playKeyVoice(s, 'break'); playKeyVoice(s, 'cheer'); }
-    if (ev.hasTouchSound || ev.hasTouchHoldSound || ev.hasTouchHoldEndSound) playKeyVoice(s, 'touch');
+    if (ev.hasBaseSound) playKeyVoice(s, 'answer', 0, lateSec);
+    if (ev.hasTapJudgeSound || ev.hasHoldEndSound) playKeyVoice(s, 'tap', 0, lateSec);
+    if (ev.hasExJudgeSound) playKeyVoice(s, 'ex', 0, lateSec);
+    if (ev.hasBreakJudgeSound) { playKeyVoice(s, 'break', 0, lateSec); playKeyVoice(s, 'cheer', 0, lateSec); }
+    if (ev.hasTouchSound || ev.hasTouchHoldSound || ev.hasTouchHoldEndSound) playKeyVoice(s, 'touch', 0, lateSec);
     if (ev.hasTouchHoldSound) {
       const holdMs = Math.min(ev.touchHoldDurationMs || 0, Number.isFinite(ev.touchHoldGapMs) ? ev.touchHoldGapMs : Infinity);
-      playKeyVoice(s, 'touchHold', holdMs > 0 ? holdMs / 1000 / (s.speed || 1) : 0);
+      playKeyVoice(s, 'touchHold', holdMs > 0 ? holdMs / 1000 / (s.speed || 1) : 0, lateSec);
     }
-    if (ev.hasSlideSound) playKeyVoice(s, 'slide');
-    if (ev.hasBreakSlideSound) playKeyVoice(s, 'breakSlide');
-    if (ev.hasBreakSlideCheerSound) playKeyVoice(s, 'breakSlideCheer');
+    if (ev.hasSlideSound) playKeyVoice(s, 'slide', 0, lateSec);
+    if (ev.hasBreakSlideSound) playKeyVoice(s, 'breakSlide', 0, lateSec);
+    if (ev.hasBreakSlideCheerSound) playKeyVoice(s, 'breakSlideCheer', 0, lateSec);
   }
-  function playLegacyKeySound(s, cat) {
-    playKeyVoice(s, ['tap', 'tap', 'slide', 'touch', 'break'][cat] || 'tap');
+  function playLegacyKeySound(s, cat, lateSec) {
+    playKeyVoice(s, ['tap', 'tap', 'slide', 'touch', 'break'][cat] || 'tap', 0, lateSec);
   }
   function playKeySoundsBetween(s, from, to) {
     if (!s.keySoundOn || to <= from || to - from > 0.4) return;
     if (s.lxAudioEvents && s.lxAudioEvents.length) {
       for (const ev of s.lxAudioEvents) {
         if (ev.time > to) break;
-        if (ev.time > from) playKeyVoices(s, ev);
+        if (ev.time > from) playKeyVoices(s, ev, Math.max(0, to - ev.time));
       }
       return;
     }
     for (const ev of s.events) {
-      if (ev.time > from && ev.time <= to) playLegacyKeySound(s, ev.cat);
+      if (ev.time > from && ev.time <= to) playLegacyKeySound(s, ev.cat, Math.max(0, to - ev.time));
     }
   }
   function ensureHcaWasm() {
@@ -2709,7 +2713,7 @@ const lxnsChartTextCache = new Map();
     if (!w) { toast('浏览器阻止了打印窗口，请允许弹窗后重试'); return; }
     w.document.open();
     w.document.write('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><base href="' + document.baseURI + '"><title>打印</title>' +
-      '<link rel="stylesheet" href="styles.css?v=20261219-13"><style>body{background:#fff!important;padding:24px!important;display:block!important}.modal{position:static!important;width:100%!important;max-height:none!important;overflow:visible!important;box-shadow:none!important;padding:0!important;border:0!important;background:#fff!important;display:block!important}.modal-close,.modal-print-btn,.modal-actions,.chart-scroll-hint,.chart-note{display:none!important}.print-title{font:12px sans-serif;color:#888;margin-bottom:12px}.modal *{max-width:100%}.modal .chart-table-wrap{overflow:visible!important}@media print{@page{margin:12mm}}</style></head><body><div class="print-title">枕梦收藏品查询网站 · 详情打印</div>' +
+      '<link rel="stylesheet" href="styles.css?v=20261219-14"><style>body{background:#fff!important;padding:24px!important;display:block!important}.modal{position:static!important;width:100%!important;max-height:none!important;overflow:visible!important;box-shadow:none!important;padding:0!important;border:0!important;background:#fff!important;display:block!important}.modal-close,.modal-print-btn,.modal-actions,.chart-scroll-hint,.chart-note{display:none!important}.print-title{font:12px sans-serif;color:#888;margin-bottom:12px}.modal *{max-width:100%}.modal .chart-table-wrap{overflow:visible!important}@media print{@page{margin:12mm}}</style></head><body><div class="print-title">枕梦收藏品查询网站 · 详情打印</div>' +
       clone.outerHTML + '</body></html>');
     w.document.close();
     setTimeout(() => { try { w.focus(); w.print(); } catch (e) { /* ignore */ } }, 450);

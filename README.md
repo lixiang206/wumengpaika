@@ -27,7 +27,7 @@
   - **完整圆形谱面回放**：接入落雪咖啡屋开源的 `@lxns-network/maimai-chart-engine`（MIT，本地打包为 `assets/chart/lxns-engine.js`）与公开 simai 谱面。按游戏按键布局，**1 = 右上，顺时针 2–8，8 = 左上**；支持完整 SLIDE 轨迹、HOLD、TOUCH、BREAK 音符、打击特效、实时 FPS 显示、随谱面 BPM 事件变化的 BPM、小节和连击 / BREAK 计数，以及播放 / 暂停、0.5× / 1× / 1.5× / 2×、进度拖动和难度切换。回放画面使用该引擎的 `MainRenderer`（四拍入场、`&first` 偏移和所有打击效果）；若在线谱面获取失败或 `11879` 未收录，则退回本机 `data/chart_notes.bin` 的简化圆形渲染
   - **官方 AWB 音源（推荐，最准确）**：点「选择官方 AWB」选 `Sinmai_Data/StreamingAssets/A000/SoundData/musicXXXXXX.awb`，或点「选择 SoundData 文件夹」后按当前乐曲自动匹配；用浏览器内 HCA WASM 解码游戏原始音源（`cueName.id` 映射，例如宴曲 100018 使用 `music000018.awb`），无需上传、不请求外部服务器。官方服务器只对外提供加密的 option / patch 包，没有可用的全曲音频直链接；`SoundData` 的 1,444 个 `.awb` 约 9.3 GB，不能直接放进 100 MB 的静态站
   - **LXNS 在线音源 / 完整谱面预览**：打开回放时会自动尝试载入落雪咖啡屋（LXNS）公开资源 CDN 的同曲 MP3（`https://assets2.lxns.net/maimai/music/{cueId}.mp3`，CORS `*`）；乐曲详情里的「查分器完整预览 ↗」会用 iframe 加载 `https://maimai.lxns.net/chart?game=maimai&chart_id={歌曲ID}&difficulty={难度}` 的公开「谱面预览（测试版）」，由对方页面渲染完整 SLIDE 路径、TOUCH 判定区、音频、打击音效与时间轴。本站 `song.id` 与对方的 `chart_id` 对照目前匹配 1,438 / 1,439 首（`11879` 暂未收录，本站不显示该按钮）。这是第三方服务，需要联网，页面结构与脚本可能变化；打不开时可在浮层点「新窗口打开」
-  - **key 音（落雪默认音）**：使用落雪查分器的默认打击音 WAV（`answer` / `tap` / `slide` / `touch` / `touch_hold` / `break` / `ex` / `cheer` / `break_slide` / `break_slide_cheer`），并以引擎的 `prepareAudioEvents` 事件为准：普通 TAP 播 `tap`；星星（SLIDE）头部播 `tap` 判定音，滑条阶段在延迟时刻播 `slide`；BREAK 播 `break` + `cheer`，BREAK SLIDE 播 `break_slide`；TOUCH / TOUCH HOLD / EX 分别用对应默认音。可开关、调音量；与音频同步。可选本机 MP3 / WAV / OGG / FLAC / M4A，带音画偏移/起始位置（秒，默认 0，可自己填写）；也可「在线找同曲音源」搜索 MajdataNet 同名玩家上传音频（第三方，可能不是官方版本，也可能对不上；官方 AWB 最准）
+  - **key 音（落雪默认音）**：使用落雪查分器的默认打击音 WAV（`answer` / `tap` / `slide` / `touch` / `touch_hold` / `break` / `ex` / `cheer` / `break_slide` / `break_slide_cheer`），并以引擎的 `prepareAudioEvents` 事件为准：普通 TAP 播 `tap`；星星（SLIDE）头部播 `tap` 判定音，滑条阶段在延迟时刻播 `slide`；BREAK 播 `break` + `cheer`，BREAK SLIDE 播 `break_slide`；TOUCH / TOUCH HOLD / EX 分别用对应默认音。这些 WAV 统一带 50ms 前置静音，播放时会自动跳过/补偿，避免打击音比谱面晚；默认音量 100%，带限幅器，可开关/调音量；与音频同步。可选本机 MP3 / WAV / OGG / FLAC / M4A，带音画偏移/起始位置（秒，默认 0，可自己填写）；也可「在线找同曲音源」搜索 MajdataNet 同名玩家上传音频（第三方，可能不是官方版本，也可能对不上；官方 AWB 最准）
   - **谱面密度图**：每 4 小节一根柱，颜色由音符类型构成
   - **物量节奏示意**：按密度段抽样的 5 轨动画，支持 0.5× / 1× / 2×、进度拖动；按谱面数据聚合，**不是实际键位与节拍还原**
   - **相似乐曲推荐**：按 BPM、最高定数、最高物量、分类与曲师接近程度推荐 5 首
@@ -106,7 +106,7 @@
 - 1,312 张不同曲绘打包为 **17 张 400px WebP 雪碧图**（`assets/music/jackets/`）
 - 首页保留 5 张收藏品预览小图（`assets/previews/`）
 - 谱面回放使用 **5 张原始音符贴图** + **10 个 LXNS 默认打击音 WAV** + HCA WASM 解码器 + LXNS 谱面引擎/sensor（共 21 个文件，`assets/chart/`）
-- 当前总计约 **144 个文件、95.0 MiB**（99,652,450 字节）；其中离线图片资源 95 个、约 81.2 MiB，数据 5 个文件、约 9.7 MiB
+- 当前总计约 **144 个文件、95.0 MiB**（99,653,127 字节）；其中离线图片资源 95 个、约 81.2 MiB，数据 5 个文件、约 9.7 MiB
 - 为适配 Vercel Hobby 的 **100 MB 源文件上传上限**，收藏品雪碧图使用 WebP 质量 78、曲绘雪碧图使用质量 68 重新压缩；分辨率与雪碧图坐标未变。请勿直接添加未压缩大图
 
 > 注：1 个旅行伙伴「希望钥匙」ID `559999` 没有对应图片，页面自动显示占位；称号本来就是文字徽章，用 CSS 渲染。数据为 1.60 客户端主数据中的全部条目（含以后游戏版本标签的条目）。
@@ -201,7 +201,7 @@ python tools/build_pwa_icons.py
 python tools/build_offline_manifest.py
 ```
 
-`--game` 指向包含 `Sinmai_Data/StreamingAssets/A000` 的游戏根目录。更新数据或图片后，请同步修改 `index.html` / `sw.js` 的 `20261219-13` 版本号并重新运行 `build_offline_manifest.py`，避免 Service Worker 使用旧缓存。
+`--game` 指向包含 `Sinmai_Data/StreamingAssets/A000` 的游戏根目录。更新数据或图片后，请同步修改 `index.html` / `sw.js` 的 `20261219-14` 版本号并重新运行 `build_offline_manifest.py`，避免 Service Worker 使用旧缓存。
 
 ## 声明
 
