@@ -236,6 +236,16 @@ def main():
 
     attach_sprites(by_cat, sprite_manifest, project_root)
 
+    # Chinese condition translations produced by tools/translate_conditions.py.
+    zh_path = os.path.join(here, "condition_zh.json")
+    if os.path.isfile(zh_path):
+        zh_map = json.load(open(zh_path, encoding="utf-8"))
+        for key in ("title", "icon", "plate", "frame", "partner"):
+            for it in by_cat.get(key, []):
+                if zh_map.get(it.get("condition")):
+                    it["conditionZh"] = zh_map[it["condition"]]
+        print(f"conditionZh: {sum(1 for k in ('title','icon','plate','frame','partner') for it in by_cat[k] if it.get('conditionZh'))} items")
+
     # Strip internal bookkeeping fields.
     for key in by_cat:
         for it in by_cat[key]:

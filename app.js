@@ -17,6 +17,11 @@
   const NAV_KEYS = CATS.map((c) => c.key);
   const CAT_TO_ROUTE = { title: 'title', icon: 'icon', plate: 'nameplate', frame: 'frame', chara: 'character', partner: 'partner' };
   const ROUTE_TO_CAT = { title: 'title', icon: 'icon', plate: 'plate', nameplate: 'plate', frame: 'frame', character: 'chara', chara: 'chara', partner: 'partner' };
+  const MUSIC = window.ZM_MUSIC_DATA || { meta: {}, songs: [] };
+  const SONGS = Array.isArray(MUSIC.songs) ? MUSIC.songs : [];
+  const MUSIC_META = MUSIC.meta || {};
+  const SONG_BY_ID = new Map(SONGS.map((s) => [s.id, s]));
+  const MUSIC_GENRE_LABELS = new Map(SONGS.map((s) => [s.genre, s.genreZh || s.genre]));
 
   const RARE_CLASS = { Normal: 'normal', Bronze: 'bronze', Silver: 'silver', Gold: 'gold', Rainbow: 'rainbow' };
   const RARE_LABEL = { Normal: '普通', Bronze: '青铜', Silver: '白银', Gold: '黄金', Rainbow: '彩虹' };
@@ -38,6 +43,7 @@
     frame: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.3" cy="9.4" r="1.5"/><path d="M4 17l5-4 4 3 2.7-2.7L20 17"/></svg>',
     chara: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s6.8-6.2 6.8-12A6.8 6.8 0 1 0 5.2 9c0 5.8 6.8 12 6.8 12z"/><circle cx="12" cy="9" r="2.3"/></svg>',
     partner: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 14v-2a7.5 7.5 0 0 1 15 0v2"/><rect x="3" y="13" width="4" height="7" rx="2"/><rect x="17" y="13" width="4" height="7" rx="2"/></svg>',
+    music: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18.2V5.8l10-2v12.4"/><ellipse cx="6.6" cy="18.6" rx="2.7" ry="2.1"/><ellipse cx="16.6" cy="16.8" rx="2.7" ry="2.1"/><path d="M9 9.3l10-2"/></svg>',
     search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.4"/><path d="M15.6 15.6L20.5 20.5"/></svg>',
     spark: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.2l2.2 6.3 6.4 2.2-6.4 2.2L12 19.2l-2.2-6.3L3.4 10.7l6.4-2.2z"/></svg>',
     empty: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M16.2 16.2L21 21M8.3 9.6c.5-.6 1.1-.9 1.8-.9M8.3 13.2h5.4"/></svg>'
@@ -48,9 +54,17 @@
     for (const it of ITEMS[cat]) {
       it._id6 = pad6(it.id);
       ITEM_BY_KEY.set(cat + ':' + it.id, it);
-      it._search = [it.name, it._id6, String(it.id), it.genre, it.release, it.open, it.event, it.area, it.condition]
+      it._search = [it.name, it._id6, String(it.id), it.genre, it.release, it.open, it.event, it.area, it.condition, it.conditionZh]
         .filter(Boolean).join('\n').toLowerCase();
     }
+  }
+  for (const song of SONGS) {
+    song._id6 = pad6(song.id);
+    song._search = [
+      song.name, song._id6, String(song.id), song.artist, song.genre, song.genreZh,
+      song.version, song.release, String(song.bpm),
+      ...song.charts.map((c) => c.name + ' ' + c.level + ' ' + c.designer)
+    ].filter(Boolean).join('\n').toLowerCase();
   }
 
   const state = {
@@ -58,7 +72,8 @@
     views: {},
     selection: new Map(),
     modal: null,
-    modalReturnFocus: null
+    modalReturnFocus: null,
+    musicView: { query: '', genre: 'all', release: 'all', page: 1, pageSize: 24 }
   };
 
   const els = {
@@ -76,7 +91,7 @@
   }
   function pad6(n) { return String(n).padStart(6, '0'); }
   function num(n) { return Number(n || 0).toLocaleString('zh-CN'); }
-  function catLabel(cat) { return CATS_BY_KEY.get(cat)?.label || cat; }
+  function catLabel(cat) { return cat === 'music' ? '乐曲查询' : (CATS_BY_KEY.get(cat)?.label || cat); }
   function rareSlug(v) { return RARE_CLASS[v] || 'normal'; }
   function getView(cat) {
     if (!state.views[cat]) {
@@ -88,7 +103,16 @@
   function navRoute(cat) { return CAT_TO_ROUTE[cat] || cat; }
   function parseHash() {
     const parts = (location.hash || '').replace(/^#\/?/, '').split(/[/?]/).filter(Boolean);
-    const cat = parts[0] ? (ROUTE_TO_CAT[parts[0].toLowerCase()] || 'home') : 'home';
+    const first = parts[0] ? parts[0].toLowerCase() : '';
+    if (first === 'music') {
+      let id = null;
+      if (parts[1] && /^\d+$/.test(parts[1])) {
+        const n = parseInt(parts[1], 10);
+        if (SONG_BY_ID.has(n)) id = n;
+      }
+      return { cat: 'music', id };
+    }
+    const cat = first ? (ROUTE_TO_CAT[first] || 'home') : 'home';
     let id = null;
     if (cat !== 'home' && parts[1] && /^\d+$/.test(parts[1])) {
       const n = parseInt(parts[1], 10);
@@ -129,11 +153,15 @@
 
   /* ---------- navigation ---------- */
   function renderNav() {
-    els.nav.innerHTML = CATS.map((c) =>
+    const categoryLinks = CATS.map((c) =>
       '<a class="nav-link" href="#/' + navRoute(c.key) + '" data-cat="' + c.key + '">' +
         navIconFor(c.key) + '<span>' + esc(c.label) + '</span>' +
       '</a>'
     ).join('');
+    els.nav.innerHTML = categoryLinks +
+      '<a class="nav-link nav-link-music" href="#/music" data-cat="music">' +
+        navIconFor('music') + '<span>乐曲查询</span>' +
+      '</a>';
   }
   function updateNav(activeCat) {
     els.nav.querySelectorAll('.nav-link').forEach((a) => {
@@ -166,31 +194,213 @@
         '</div>' +
       '</a>'
     ).join('');
+    const promoIndexes = SONGS.length ? [0, Math.floor(SONGS.length / 3), Math.floor(SONGS.length * 2 / 3), SONGS.length - 1] : [];
+    const promoSongs = Array.from(new Set(promoIndexes.map((i) => SONGS[i]).filter(Boolean)));
+    const promoHtml = promoSongs.length
+      ? '<section class="home-music-promo" aria-label="乐曲查询">' +
+          '<div class="home-music-promo-copy">' +
+            '<span class="promo-kicker">♪ NEW · SONG DATABASE</span>' +
+            '<h2 class="promo-title">乐曲查询</h2>' +
+            '<p class="promo-text">已收录 <b>' + num(SONGS.length) + '</b> 首乐曲。按曲名、曲师或 ID 搜索，查看曲绘、BPM、等级与谱面物量：<b>TAP / HOLD / SLIDE / TOUCH / BREAK</b>。</p>' +
+            '<a class="hero-btn hero-btn-primary" href="#/music">进入乐曲查询</a>' +
+          '</div>' +
+          '<div class="home-music-promo-art">' +
+            promoSongs.map((s) => '<a class="home-music-jacket" href="#/music/' + s.id + '" title="' + esc(s.name) + '" aria-label="查看乐曲 ' + esc(s.name) + '">' +
+              spriteHtml(s.jacket, s.name, 'promo-jacket-sprite') + '</a>').join('') +
+          '</div>' +
+        '</section>'
+      : '';
     viewEl.innerHTML =
       '<section class="home-hero">' +
         '<span class="hero-kicker">✦ MAIMAI DX · COLLECTION ARCHIVE ✦</span>' +
         '<h1 class="hero-title"><span class="hero-star">✦</span> ' + esc(title) + ' <span class="hero-star">✦</span></h1>' +
-        '<p class="hero-lead">在梦境里挑一件喜欢的收藏品吧。收录「舞萌DX」头像、姓名框、背景、称号、旅行伙伴与搭档，支持按名称、ID 和解锁条件搜索。</p>' +
+        '<p class="hero-lead">在梦境里挑一件喜欢的收藏品吧。收录「舞萌DX」头像、姓名框、背景、称号、旅行伙伴与搭档，支持按名称、ID 和解锁条件搜索；并新增 ' + num(SONGS.length) + ' 首乐曲查询，可查看曲绘、BPM 与谱面物量。</p>' +
         '<div class="hero-stats">' +
           '<span class="stat-pill"><b>' + num(total) + '</b> 件收藏品</span>' +
           '<span class="stat-pill"><b>' + CATS.length + '</b> 个分类</span>' +
+          '<span class="stat-pill"><b>' + num(SONGS.length) + '</b> 首乐曲</span>' +
           '<span class="stat-pill"><b>Ver ' + esc(META.version) + '</b> 数据版本</span>' +
           '<span class="stat-pill"><b>' + num(ITEMS.chara.filter((x) => x.mapRewards && x.mapRewards.length).length) + '</b> 条区域奖励解锁线索</span>' +
         '</div>' +
         '<div class="hero-actions">' +
           '<a class="hero-btn hero-btn-primary" href="#/title">开始浏览收藏品</a>' +
           '<a class="hero-btn" href="#/icon">先看看头像</a>' +
+          '<a class="hero-btn" href="#/music">♪ 乐曲查询</a>' +
         '</div>' +
         '<div class="notice-box">' +
           '<span class="notice-badge">说明</span>' +
-          '<p class="notice-text">点击上方分类或下方卡片即可进入图鉴。支持按名称、ID 与解锁条件搜索；点击卡片可以查看大图和完整解锁方式，卡片右上角的 <b>＋</b> 可以多选，底部会汇总你选中的收藏品 ID。</p>' +
+          '<p class="notice-text">点击上方分类或下方卡片即可进入图鉴。支持按名称、ID 与解锁条件搜索；点击卡片可以查看大图和完整解锁方式，并附中文译文。卡片右上角的 <b>＋</b> 可以多选，底部会汇总你选中的收藏品 ID。</p>' +
         '</div>' +
       '</section>' +
       '<section class="home-categories" aria-label="收藏品分类">' +
         '<div class="home-section-head"><h2 class="home-section-title">探索六类收藏品</h2><span class="home-section-sub">选择分类开始查询</span></div>' +
         '<div class="home-categories-grid">' + cardsHtml + '</div>' +
-        '<p class="home-footnote">数据取自「舞萌DX」' + esc(META.version) + ' 客户端主数据与资源包；名称、条件与图片均来自游戏客户端文件，非从其他收藏品网站转抄。</p>' +
+        '<p class="home-footnote">数据取自「舞萌DX」' + esc(META.version) + ' 客户端主数据与资源包；收藏品、乐曲谱面与图片均来自游戏客户端文件，非从其他收藏品网站转抄。</p>' +
+      '</section>' + promoHtml;
+  }
+
+  /* ---------- music ---------- */
+  function freshMusicView() { return { query: '', genre: 'all', release: 'all', page: 1, pageSize: 24 }; }
+  function musicFiltered() {
+    const v = state.musicView;
+    let arr = SONGS;
+    if (v.genre !== 'all') arr = arr.filter((s) => s.genre === v.genre);
+    if (v.release !== 'all') arr = arr.filter((s) => s.release === v.release);
+    const q = v.query.trim().toLowerCase();
+    if (q) arr = arr.filter((s) => s._search.includes(q));
+    return arr;
+  }
+  function musicCardHtml(song) {
+    const charts = song.charts.length
+      ? song.charts.map((c) => '<span class="diff-pill diff-' + c.d + '" title="' + esc(c.name + ' ' + c.level + ' · ' + (c.designer || '—')) + '">' + esc(c.name) + ' <b>' + esc(c.level) + '</b></span>').join('')
+      : '<span class="music-nocharts">暂无谱面</span>';
+    const jacket = song.jacket
+      ? spriteHtml(song.jacket, song.name + ' 曲绘', 'music-jacket-sprite')
+      : '<span class="music-jacket-fallback">' + ICONS.music + '</span>';
+    return '<article class="music-card" data-music-id="' + song.id + '" tabindex="0" role="button" aria-label="乐曲 ' + esc(song.name) + '，ID ' + esc(song._id6) + '，点击查看谱面物量">' +
+      '<div class="music-jacket">' + jacket + '</div>' +
+      '<div class="music-card-body">' +
+        '<div class="music-topline"><span class="id-code">ID ' + esc(song._id6) + '</span><span class="music-genre">' + esc(song.genreZh) + '</span></div>' +
+        '<h3 class="music-title">' + esc(song.name) + '</h3>' +
+        '<p class="music-artist" title="' + esc(song.artist) + '">' + esc(song.artist || '—') + '</p>' +
+        '<div class="music-subline"><span>BPM ' + esc(song.bpm) + '</span><span>' + esc(song.version) + '</span><span>' + song.charts.length + ' 个谱面</span></div>' +
+        '<div class="music-diff-list">' + charts + '</div>' +
+        '<span class="music-more">查看 TAP / SLIDE / TOUCH 等物量 →</span>' +
+      '</div>' +
+    '</article>';
+  }
+  function renderMusic() {
+    const v = state.musicView;
+    const genres = Array.from(new Set(SONGS.map((s) => s.genre).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'ja'));
+    if (v.genre !== 'all' && !genres.includes(v.genre)) v.genre = 'all';
+    const releases = Array.from(new Set(SONGS.map((s) => s.release).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+    if (v.release !== 'all' && !releases.includes(v.release)) v.release = 'all';
+    let toolbarHtml = '<div class="toolbar" role="search">' +
+      '<div class="search-box"><span class="search-box-icon">' + ICONS.search + '</span>' +
+        '<input class="search-input" id="search-input" type="search" autocomplete="off" spellcheck="false" ' +
+          'placeholder="搜索乐曲名 / 曲师 / ID / BPM…" aria-label="搜索乐曲" value="' + esc(v.query) + '"></div>';
+    if (genres.length > 1) {
+      toolbarHtml += '<label class="filter-field"><span>分类</span><select id="filter-genre" aria-label="按乐曲分类筛选">' +
+        '<option value="all"' + (v.genre === 'all' ? ' selected' : '') + '>全部分类</option>' +
+        selectOptions(genres, v.genre, (x) => MUSIC_GENRE_LABELS.get(x) || x) + '</select></label>';
+    }
+    if (releases.length > 1) {
+      toolbarHtml += '<label class="filter-field"><span>版本</span><select id="filter-release" aria-label="按版本筛选乐曲">' +
+        '<option value="all"' + (v.release === 'all' ? ' selected' : '') + '>全部版本</option>' +
+        selectOptions(releases, v.release) + '</select></label>';
+    }
+    toolbarHtml += '<div class="toolbar-actions">' +
+      '<label class="page-size-field"><span>每页</span><select class="page-size-select" id="page-size" aria-label="每页显示乐曲数量">' +
+        [24, 48, 96].map((n) => '<option value="' + n + '"' + (n === v.pageSize ? ' selected' : '') + '>' + n + ' 首</option>').join('') +
+      '</select></label>' +
+      '<button class="reset-btn" type="button" data-reset="true">重置筛选</button>' +
+    '</div></div>';
+    viewEl.innerHTML =
+      '<section class="category-page music-page" data-category="music">' +
+        '<div class="category-head">' +
+          '<div class="category-heading">' +
+            '<div class="category-title-line">' +
+              '<span class="category-symbol" aria-hidden="true">' + ICONS.music + '</span>' +
+              '<h1>乐曲查询</h1>' +
+              '<span class="category-count">' + num(SONGS.length) + ' 首</span>' +
+            '</div>' +
+            '<p class="category-desc">收录「舞萌DX」1.60 乐曲资料。查看 ID、曲绘、BPM、曲师及多个难度的 TAP / HOLD / SLIDE / TOUCH / BREAK 谱面物量。</p>' +
+          '</div>' +
+          '<a class="back-home" href="#/">← 返回首页</a>' +
+        '</div>' +
+        toolbarHtml +
+        '<div class="results-meta" id="results-meta"></div>' +
+        '<div class="music-grid" id="music-grid"></div>' +
+        '<div class="pagination" id="pagination"></div>' +
       '</section>';
+    renderMusicResults();
+  }
+  function renderMusicResults(scrollAfter) {
+    const v = state.musicView;
+    const filtered = musicFiltered();
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / v.pageSize));
+    if (v.page > totalPages) v.page = totalPages;
+    if (v.page < 1) v.page = 1;
+    const start = (v.page - 1) * v.pageSize;
+    const pageItems = filtered.slice(start, start + v.pageSize);
+    const grid = document.getElementById('music-grid');
+    const metaEl = document.getElementById('results-meta');
+    const pager = document.getElementById('pagination');
+    if (!grid || !metaEl || !pager) return;
+    grid.innerHTML = pageItems.length
+      ? pageItems.map(musicCardHtml).join('')
+      : '<div class="empty-state"><div class="empty-icon">' + ICONS.empty + '</div><h3>没有找到匹配的乐曲</h3><p>试试换一个关键词，或点击“重置筛选”。</p></div>';
+    const active = v.query.trim() || v.genre !== 'all' || v.release !== 'all';
+    metaEl.innerHTML =
+      '<span>共 <b>' + num(total) + '</b> 首' + (active ? ' <span class="results-filter-note">· 已筛选</span>' : '') + '</span>' +
+      '<span>' + (total ? '第 <b>' + v.page + '</b> / <b>' + totalPages + '</b> 页 · 每页 <b>' + v.pageSize + '</b> 首' : '暂无结果') + '</span>';
+    pager.innerHTML = paginationHtml(total, v.page, totalPages);
+    if (scrollAfter) {
+      const top = grid.getBoundingClientRect().top + window.scrollY - 150;
+      window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    }
+  }
+  function openMusicModal(id, fromRoute) {
+    const song = SONG_BY_ID.get(id);
+    if (!song) return;
+    state.modal = { cat: 'music', id: song.id };
+    state.modalReturnFocus = document.activeElement;
+    const jacket = song.jacket
+      ? spriteHtml(song.jacket, song.name + ' 曲绘', 'music-modal-sprite')
+      : '<span class="music-jacket-fallback">' + ICONS.music + '</span>';
+    const facts = [
+      ['乐曲 ID', song._id6],
+      ['BPM', song.bpm],
+      ['分类', song.genreZh],
+      ['版本', song.version],
+      ['版本标签', song.release]
+    ].filter(([k, val]) => val != null && val !== '').map(([k, val]) => metaItem(k, val)).join('');
+    const rows = song.charts.map((c) => {
+      const lv = '<span class="chart-level-main">' + esc(c.level) + '</span>' +
+        (Number.isFinite(Number(c.constant)) ? ' <span class="chart-constant">' + Number(c.constant).toFixed(1) + '</span>' : '');
+      return '<tr>' +
+        '<th scope="row"><span class="diff-badge diff-' + c.d + '">' + esc(c.name) + (c.lr ? ' <i class="chart-lr">L/R</i>' : '') + '</span></th>' +
+        '<td class="chart-level">' + lv + '</td>' +
+        '<td>' + num(c.tap) + '</td>' +
+        '<td>' + num(c.hold) + '</td>' +
+        '<td>' + num(c.slide) + '</td>' +
+        '<td>' + num(c.touch) + '</td>' +
+        '<td>' + num(c.break) + '</td>' +
+        '<td class="chart-total">' + num(c.total) + '</td>' +
+        '<td class="chart-designer" title="' + esc(c.designer || '—') + '">' + esc(c.designer || '—') + '</td>' +
+      '</tr>';
+    }).join('');
+    els.modalRoot.innerHTML =
+      '<div class="modal-backdrop">' +
+        '<div class="modal music-modal" data-category="music" role="dialog" aria-modal="true" aria-labelledby="modal-title" tabindex="-1">' +
+          '<button class="modal-close" type="button" data-modal-close="true" aria-label="关闭乐曲详情">×</button>' +
+          '<div class="music-modal-head">' +
+            '<div class="music-modal-jacket">' + jacket + '</div>' +
+            '<div class="music-modal-info">' +
+              '<div class="modal-category">' + iconFor('music') + '<span>乐曲查询</span></div>' +
+              '<h2 class="modal-name" id="modal-title">' + esc(song.name) + '</h2>' +
+              '<p class="music-modal-artist">' + esc(song.artist || '—') + '</p>' +
+              '<dl class="meta-grid music-facts">' + facts + '</dl>' +
+            '</div>' +
+          '</div>' +
+          '<div class="chart-section">' +
+            '<div class="chart-section-title"><span class="chart-section-icon">' + ICONS.music + '</span>谱面与物量</div>' +
+            '<div class="chart-scroll-hint" aria-hidden="true">← 左右滑动查看完整物量表 →</div>' +
+            '<div class="chart-table-wrap"><table class="chart-table">' +
+              '<thead><tr><th scope="col">难度</th><th scope="col">等级 / 定数</th><th scope="col">TAP</th><th scope="col">HOLD</th><th scope="col">SLIDE</th><th scope="col">TOUCH</th><th scope="col">BREAK</th><th scope="col">合计</th><th scope="col">谱师</th></tr></thead>' +
+              '<tbody>' + rows + '</tbody>' +
+            '</table></div>' +
+            '<p class="chart-note">物量来自谱面文件的 T_NUM_* 统计；TOUCH 为触摸点按与触摸长按之和，合计与该谱面 maxNotes 一致。带 <b>L/R</b> 的宴会場谱面为左右两侧合计。</p>' +
+          '</div>' +
+        '</div>' +
+      '</div>';
+    document.body.classList.add('modal-open');
+    const dialog = els.modalRoot.querySelector('.modal');
+    if (dialog) dialog.focus({ preventScroll: true });
+    if (!fromRoute) {
+      try { history.replaceState(null, '', '#/music/' + song.id); } catch (e) { /* ignore */ }
+    }
   }
 
   /* ---------- category toolbar/results ---------- */
@@ -291,7 +501,10 @@
         (it.genre ? '<span class="genre-text" title="' + esc(it.genre) + '">' + esc(it.genre) + '</span>' : '') +
       '</div>';
     const name = cat === 'title' ? '<span class="sr-only">' + esc(it.name) + '</span>' : '<h3 class="card-name">' + esc(it.name) + '</h3>';
-    const cond = '<p class="card-condition"><span class="cond-label">解锁条件</span><span class="condition-clip">' + esc(it.condition || '—') + '</span></p>';
+    const cond = '<div class="card-conds">' +
+      '<p class="card-condition"><span class="cond-label">解锁条件</span><span class="condition-clip">' + esc(it.condition || '—') + '</span></p>' +
+      (it.conditionZh ? '<p class="card-condition card-condition-zh"><span class="cond-label cond-label-zh">中文翻译</span><span class="condition-clip">' + esc(it.conditionZh) + '</span></p>' : '') +
+      '</div>';
     return '<article class="' + classes + '" data-category="' + cat + '" data-id="' + it.id + '" tabindex="0" role="button" aria-label="' + esc(aria) + '">' +
       media +
       '<button class="select-btn" type="button" data-action="select" data-category="' + cat + '" data-id="' + it.id + '" aria-pressed="' + (selected ? 'true' : 'false') + '" aria-label="' + (selected ? '取消选择 ' : '选择 ') + esc(it.name) + '" title="' + (selected ? '取消选择' : '选择') + '"><span aria-hidden="true">✓</span></button>' +
@@ -485,6 +698,7 @@
               '<div class="condition-box">' +
                 '<div class="condition-title">' + ICONS.spark + '解锁条件</div>' +
                 '<p class="condition-text">' + esc(it.condition || '—') + '</p>' +
+                (it.conditionZh ? '<div class="condition-zh"><div class="condition-zh-label">中文翻译</div><p class="condition-zh-text">' + esc(it.conditionZh) + '</p></div>' : '') +
                 '<div class="condition-source">来源：' + esc(it.conditionSource || '游戏主数据') + '</div>' +
               '</div>' +
               '<dl class="meta-grid">' + metaHtml + '</dl>' +
@@ -525,16 +739,28 @@
     state.route = cat;
     updateNav(cat === 'home' ? null : cat);
     document.title = cat === 'home' ? META.siteTitle : catLabel(cat) + ' · ' + META.siteTitle;
-    if (cat === 'home') renderHome(); else renderCategory(cat);
+    if (cat === 'home') renderHome();
+    else if (cat === 'music') renderMusic();
+    else renderCategory(cat);
     window.scrollTo(0, 0);
     viewEl.focus({ preventScroll: true });
-    if (cat !== 'home' && parsed.id != null) openModal(cat, parsed.id, true);
+    if (cat === 'music') {
+      if (parsed.id != null) openMusicModal(parsed.id, true);
+    } else if (cat !== 'home' && parsed.id != null) {
+      openModal(cat, parsed.id, true);
+    }
   }
 
   /* ---------- events ---------- */
   viewEl.addEventListener('input', (e) => {
     if (e.target && e.target.id === 'search-input') {
       const cat = state.route;
+      if (cat === 'music') {
+        state.musicView.query = e.target.value;
+        state.musicView.page = 1;
+        renderMusicResults();
+        return;
+      }
       const v = getView(cat);
       v.query = e.target.value;
       v.page = 1;
@@ -544,6 +770,13 @@
   viewEl.addEventListener('change', (e) => {
     const t = e.target;
     if (!t || !state.route || state.route === 'home') return;
+    if (state.route === 'music') {
+      const v = state.musicView;
+      if (t.id === 'filter-genre') { v.genre = t.value; v.page = 1; renderMusicResults(); }
+      else if (t.id === 'filter-release') { v.release = t.value; v.page = 1; renderMusicResults(); }
+      else if (t.id === 'page-size') { v.pageSize = parseInt(t.value, 10) || 24; v.page = 1; renderMusicResults(); }
+      return;
+    }
     const v = getView(state.route);
     if (t.id === 'filter-genre') { v.genre = t.value; v.page = 1; renderCategoryResults(state.route); }
     else if (t.id === 'filter-release') { v.release = t.value; v.page = 1; renderCategoryResults(state.route); }
@@ -555,6 +788,11 @@
     if (!t || !t.closest) return;
     if (t.closest('[data-reset]')) {
       const cat = state.route;
+      if (cat === 'music') {
+        state.musicView = freshMusicView();
+        renderMusic();
+        return;
+      }
       state.views[cat] = freshView();
       renderCategory(cat);
       return;
@@ -563,9 +801,14 @@
     if (pageBtn) {
       if (pageBtn.disabled) return;
       const cat = state.route;
-      const v = getView(cat);
       const page = parseInt(pageBtn.dataset.page, 10);
       if (!Number.isFinite(page)) return;
+      if (cat === 'music') {
+        state.musicView.page = page;
+        renderMusicResults(true);
+        return;
+      }
+      const v = getView(cat);
       v.page = page;
       renderCategoryResults(cat, true);
       return;
@@ -577,6 +820,11 @@
       toggleSelection(selectBtn.dataset.category, parseInt(selectBtn.dataset.id, 10));
       return;
     }
+    const musicCard = t.closest('.music-card');
+    if (musicCard) {
+      openMusicModal(parseInt(musicCard.dataset.musicId, 10));
+      return;
+    }
     const card = t.closest('.item-card');
     if (card) {
       openModal(card.dataset.category, parseInt(card.dataset.id, 10));
@@ -585,7 +833,13 @@
   viewEl.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     const t = e.target;
-    if (!t || !t.classList || !t.classList.contains('item-card')) return;
+    if (!t || !t.classList) return;
+    if (t.classList.contains('music-card')) {
+      e.preventDefault();
+      openMusicModal(parseInt(t.dataset.musicId, 10));
+      return;
+    }
+    if (!t.classList.contains('item-card')) return;
     e.preventDefault();
     openModal(t.dataset.category, parseInt(t.dataset.id, 10));
   });
@@ -630,7 +884,7 @@
   document.getElementById('version-pill').textContent = 'Ver ' + META.version;
   const totalCount = NAV_KEYS.reduce((s, k) => s + ITEMS[k].length, 0);
   document.getElementById('total-pill').textContent = num(totalCount) + ' 件';
-  document.getElementById('footer-meta').textContent = '数据版本 ' + META.version + ' · 生成于 ' + META.generatedAt + ' · ' + META.source;
+  document.getElementById('footer-meta').textContent = '数据版本 ' + META.version + ' · 收藏品 ' + num(totalCount) + ' 件 · 乐曲 ' + num(SONGS.length) + ' 首 · 生成于 ' + META.generatedAt + ' · ' + META.source;
   renderNav();
   renderRoute();
 })();
