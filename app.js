@@ -737,8 +737,10 @@
   /* ---------- real chart player (actual ma2 note timeline) ---------- */
   let chartNotesData = null;
   let chartNotesPromise = null;
-  let cpState = null;
-  let chartPlayerDomReady = false;
+let cpState = null;
+let chartPlayerDomReady = false;
+let cpRenderer = null;
+const lxnsChartTextCache = new Map();
   const CHART_TYPE_COLORS = ['#6cd3ff', '#ffd166', '#ff7fbe', '#bf9aff', '#ff657c'];
   const CHART_TYPE_NAMES = ['TAP', 'HOLD', 'SLIDE', 'TOUCH', 'BREAK'];
   const CHART_SPRITE_URLS = ['assets/chart/tap.png', 'assets/chart/hold.png', 'assets/chart/slide.png', 'assets/chart/touch.png', 'assets/chart/break.png'];
@@ -995,13 +997,13 @@
         '<div class="cp-head"><div><div class="cp-kicker">◆ 谱面回放 · 真实音符时间轴</div><h2 class="cp-title" id="cp-title"></h2></div>' +
           '<button class="cp-close" type="button" data-cp-close="true" aria-label="关闭谱面回放">×</button></div>' +
         '<div class="cp-metabar"><label class="cp-field"><span>难度</span><select id="cp-chart"></select></label>' +
-          '<span class="cp-meta" id="cp-meta"></span><span class="cp-warning">简化谱面 · 非官方 · 无视频</span>' +
+          '<span class="cp-meta" id="cp-meta"></span><span class="cp-warning">完整谱面引擎 · 非官方 · 无视频</span>' +
           '<button class="cp-btn cp-btn-mini" id="cp-lxns-open" type="button">查分器完整预览 ↗</button></div>' +
-        '<div class="chart-player-stage"><canvas id="chart-player-canvas" width="1000" height="560" aria-label="圆形谱面回放"></canvas>' +
-          '<div class="cp-loading" id="cp-loading">谱面载入中…</div>' +
+        '<div class="chart-player-stage"><div class="cp-canvas-wrap"><canvas id="chart-player-canvas" aria-label="圆形谱面回放"></canvas>' +
+          '<div class="cp-loading" id="cp-loading">谱面载入中…</div></div>' +
           '<div class="cp-legend"><span class="cp-legend-title">音符类型</span>' +
             CHART_TYPE_NAMES.map((nm, i) => '<span class="cp-legend-item"><img class="cp-legend-icon" src="assets/chart/' + ['tap', 'hold', 'slide', 'touch', 'break'][i] + '.png" alt="">' + nm + '</span>').join('') +
-          '<span class="cp-legend-note">圆环预览 · 1=右上，顺时针 2–8，8=左上 · 简化渲染（未还原完整 SLIDE 轨迹 / TOUCH 传感器区）</span></div></div>' +
+          '<span class="cp-legend-note">1=右上 · 顺时针 2–8 · 8=左上</span></div></div>' +
         '<div class="cp-controls"><button class="cp-btn cp-btn-primary" id="cp-play" type="button">▶ 播放</button>' +
           '<span class="cp-time" id="cp-time">0:00 / 0:00</span>' +
           '<input class="cp-seek" id="cp-seek" type="range" min="0" max="1" step="0.01" value="0" aria-label="谱面回放进度">' +
@@ -1021,6 +1023,18 @@
       '</div>';
     document.body.appendChild(root);
     chartPlayerDomReady = true;
+    if (window.LXNSChartEngine) {
+      try {
+        cpRenderer = new window.LXNSChartEngine.MainRenderer(document.getElementById('chart-player-canvas'), { sensorImagePath: 'assets/chart/sensor.webp' });
+        cpRenderer.setHiSpeed(6);
+        cpRenderer.setSlideRotation(true);
+        cpRenderer.setJudgmentLineDesign('simple');
+        cpRenderer.setIsPlaying(false);
+      } catch (err) { cpRenderer = null; }
+    }
+    window.addEventListener('resize', () => {
+      if (cpState && cpRenderer) { cpRenderer.resize(); drawChartPlayer(); }
+    });
     root.addEventListener('click', (e) => {
       if (e.target === root || (e.target.closest && e.target.closest('[data-cp-close]'))) closeChartPlayer();
     });
@@ -1066,9 +1080,10 @@
     if (cpState) closeChartPlayer();
     stopDensityPlayback();
     const d = song.charts.some((c) => c.d === chartD) ? chartD : song.charts[song.charts.length - 1].d;
-    cpState = { song, chartD: d, events: [], segs: [], res: 384, duration: 0, time: 0, playing: false, speed: 1, offset: 0, raf: 0, lastTs: 0, loading: true, loadToken: 0, audio: null, audioName: '', audioObjectUrl: null, audioSource: '', keySoundOn: true, keyVolume: 0.6, sfxCursor: 0 };
+    cpState = { song, chartD: d, events: [], segs: [], res: 384, duration: 0, time: 0, playing: false, speed: 1, offset: 0, raf: 0, lastTs: 0, loading: true, loadToken: 0, audio: null, audioName: '', audioObjectUrl: null, audioSource: '', keySoundOn: true, keyVolume: 0.6, sfxCursor: 0, lxChart: null, lxTimeline: null };
     const root = document.getElementById('chart-player');
     root.hidden = false;
+    if (cpRenderer) cpRenderer.resize();
     document.getElementById('cp-title').textContent = song.name;
     const sel = document.getElementById('cp-chart');
     sel.innerHTML = song.charts.map((c) => '<option value="' + c.d + '">' + esc(c.name + ' · ' + c.level) + '</option>').join('');
@@ -1099,6 +1114,30 @@
     const root = document.getElementById('chart-player');
     if (root) root.hidden = true;
   }
+  async function loadLxnsChartData(song, chartD) {
+    if (!window.LXNSChartEngine || !song || song.id === 11879) return null;
+    let text = lxnsChartTextCache.get(song.id);
+    if (!text) {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 12000);
+      try {
+        const res = await fetch('https://assets2.lxns.net/maimai/chart/' + song.id + '.txt', { signal: ctrl.signal });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        text = await res.text();
+      } finally { clearTimeout(timer); }
+      lxnsChartTextCache.set(song.id, text);
+    }
+    const E = window.LXNSChartEngine;
+    const available = E.getAvailableDifficulties(text);
+    const want = { basic: 2, advanced: 3, expert: 4, master: 5, remaster: 6 }[chartD];
+    let difficulty = want && available[want] ? want : 0;
+    if (!difficulty) {
+      const keys = Object.keys(available).map(Number).filter((n) => Number.isFinite(n)).sort((a, b) => a - b);
+      difficulty = keys[0] || 0;
+    }
+    if (!difficulty) throw new Error('没有可预览的谱面');
+    return E.parseSimaiChart(text, difficulty);
+  }
   async function loadChartForPlayer(chartD) {
     if (!cpState) return;
     const s = cpState;
@@ -1109,6 +1148,8 @@
     s.time = 0;
     s.events = [];
     s.duration = 0;
+    s.lxChart = null;
+    s.lxTimeline = null;
     document.getElementById('cp-chart').value = chartD;
     const loadEl = document.getElementById('cp-loading');
     loadEl.style.display = 'flex'; loadEl.textContent = '谱面载入中…';
@@ -1123,6 +1164,13 @@
       s.segs = t.segs; s.res = t.res;
       s.events = decodeChartEvents(cd, t.segs, t.res);
       if (!s.events.length) throw new Error('谱面没有音符事件');
+      let lxChart = null;
+      if (window.LXNSChartEngine) {
+        try { lxChart = await loadLxnsChartData(s.song, chartD); } catch (err) { lxChart = null; }
+      }
+      if (cpState !== s || token !== s.loadToken) return;
+      s.lxChart = lxChart;
+      s.lxTimeline = lxChart ? window.LXNSChartEngine.TimingTimeline.fromChart(lxChart) : null;
       await loadChartSprites();
       if (cpState !== s || token !== s.loadToken) return;
       const last = s.events[s.events.length - 1];
@@ -1188,10 +1236,20 @@
     }
     ctx.restore();
   }
+  function chartBeatsFromAudioTime(s, time) {
+    if (!s || !s.lxTimeline || !s.lxChart) return 0;
+    const leadInMs = 60000 * 4 / (Number(s.lxChart.bpm) || 1);
+    return s.lxTimeline.beatFromMs(time * 1000 + leadInMs - (s.lxChart.firstMs || 0));
+  }
   function drawChartPlayer() {
     const s = cpState;
     const canvas = document.getElementById('chart-player-canvas');
     if (!s || !canvas) return;
+    if (s.lxChart && s.lxTimeline && cpRenderer) {
+      cpRenderer.setIsPlaying(s.playing);
+      cpRenderer.renderFrame(s.lxChart, chartBeatsFromAudioTime(s, s.time), 4);
+      return;
+    }
     const W = canvas.width, H = canvas.height, ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, W, H);
     const cx = W / 2, cy = H * 0.48, R = Math.min(W * 0.2, H * 0.35);
@@ -1301,6 +1359,7 @@
     if (s.time >= s.duration - 0.02) s.time = 0;
     s.sfxCursor = s.time;
     s.playing = true;
+    if (cpRenderer) cpRenderer.setIsPlaying(true);
     s.lastTs = performance.now();
     const kctx = getKeyAudioContext();
     if (kctx && kctx.state === 'suspended') kctx.resume().catch(() => {});
@@ -1320,6 +1379,7 @@
     const s = cpState;
     if (!s) return;
     s.playing = false;
+    if (cpRenderer) cpRenderer.setIsPlaying(false);
     s.sfxCursor = s.time;
     if (s.audio) s.audio.pause();
     if (s.raf) { cancelAnimationFrame(s.raf); s.raf = 0; }
@@ -2576,7 +2636,7 @@
     if (!w) { toast('浏览器阻止了打印窗口，请允许弹窗后重试'); return; }
     w.document.open();
     w.document.write('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><base href="' + document.baseURI + '"><title>打印</title>' +
-      '<link rel="stylesheet" href="styles.css?v=20261219-8"><style>body{background:#fff!important;padding:24px!important;display:block!important}.modal{position:static!important;width:100%!important;max-height:none!important;overflow:visible!important;box-shadow:none!important;padding:0!important;border:0!important;background:#fff!important;display:block!important}.modal-close,.modal-print-btn,.modal-actions,.chart-scroll-hint,.chart-note{display:none!important}.print-title{font:12px sans-serif;color:#888;margin-bottom:12px}.modal *{max-width:100%}.modal .chart-table-wrap{overflow:visible!important}@media print{@page{margin:12mm}}</style></head><body><div class="print-title">枕梦收藏品查询网站 · 详情打印</div>' +
+      '<link rel="stylesheet" href="styles.css?v=20261219-9"><style>body{background:#fff!important;padding:24px!important;display:block!important}.modal{position:static!important;width:100%!important;max-height:none!important;overflow:visible!important;box-shadow:none!important;padding:0!important;border:0!important;background:#fff!important;display:block!important}.modal-close,.modal-print-btn,.modal-actions,.chart-scroll-hint,.chart-note{display:none!important}.print-title{font:12px sans-serif;color:#888;margin-bottom:12px}.modal *{max-width:100%}.modal .chart-table-wrap{overflow:visible!important}@media print{@page{margin:12mm}}</style></head><body><div class="print-title">枕梦收藏品查询网站 · 详情打印</div>' +
       clone.outerHTML + '</body></html>');
     w.document.close();
     setTimeout(() => { try { w.focus(); w.print(); } catch (e) { /* ignore */ } }, 450);

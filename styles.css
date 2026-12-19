@@ -936,7 +936,8 @@ kbd { display: inline-block; padding: 0 5px; border-radius: 5px; border: 1px sol
 .cp-meta { color: #e7d7f8; }
 .cp-warning { margin-left: auto; padding: 1px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); color: #c5aadf; font-size: 0.63rem; white-space: nowrap; }
 .chart-player-stage { position: relative; overflow: hidden; border-radius: 18px; border: 1px solid rgba(255, 255, 255, 0.16); background: #1b112e; }
-#chart-player-canvas { display: block; width: 100%; height: auto; }
+  .cp-canvas-wrap { position: relative; width: 100%; max-width: 680px; margin: 0 auto; aspect-ratio: 1 / 1; overflow: hidden; border-radius: 16px; background: #000; }
+  #chart-player-canvas { display: block; width: 100%; height: 100%; background: #000; }
 .cp-loading { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; padding: 20px; background: rgba(17, 10, 31, 0.8); color: #f4e9ff; font-size: 0.88rem; font-weight: 700; text-align: center; line-height: 1.7; }
 .cp-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 10px; padding: 7px 11px; background: rgba(0, 0, 0, 0.2); color: #d3c0e7; font-size: 0.66rem; }
 .cp-legend-title { color: #fff; font-weight: 800; }
