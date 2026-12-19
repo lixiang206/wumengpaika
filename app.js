@@ -793,7 +793,7 @@ const lxnsChartTextCache = new Map();
     }
     return keyAudioPromise;
   }
-  function playKeyVoice(s, name) {
+  function playKeyVoice(s, name, durationSec) {
     if (!s.keySoundOn || !keyAudioCtx || !keyAudioBuffers) return;
     const buf = keyAudioBuffers[name];
     if (!buf) return;
@@ -803,7 +803,10 @@ const lxnsChartTextCache = new Map();
     const gain = keyAudioCtx.createGain();
     gain.gain.value = (s.keyVolume == null ? 0.6 : s.keyVolume) * (KEY_SOUND_GAIN[name] || 0.7);
     src.connect(gain); gain.connect(keyAudioCtx.destination);
-    try { src.start(); } catch (e) { /* ignore */ }
+    try {
+      src.start();
+      if (durationSec > 0 && Number.isFinite(durationSec)) src.stop(keyAudioCtx.currentTime + durationSec);
+    } catch (e) { /* ignore */ }
   }
   function playKeyVoices(s, ev) {
     if (!ev) return;
@@ -812,7 +815,10 @@ const lxnsChartTextCache = new Map();
     if (ev.hasExJudgeSound) playKeyVoice(s, 'ex');
     if (ev.hasBreakJudgeSound) { playKeyVoice(s, 'break'); playKeyVoice(s, 'cheer'); }
     if (ev.hasTouchSound || ev.hasTouchHoldSound || ev.hasTouchHoldEndSound) playKeyVoice(s, 'touch');
-    if (ev.hasTouchHoldSound) playKeyVoice(s, 'touchHold');
+    if (ev.hasTouchHoldSound) {
+      const holdMs = Math.min(ev.touchHoldDurationMs || 0, Number.isFinite(ev.touchHoldGapMs) ? ev.touchHoldGapMs : Infinity);
+      playKeyVoice(s, 'touchHold', holdMs > 0 ? holdMs / 1000 / (s.speed || 1) : 0);
+    }
     if (ev.hasSlideSound) playKeyVoice(s, 'slide');
     if (ev.hasBreakSlideSound) playKeyVoice(s, 'breakSlide');
     if (ev.hasBreakSlideCheerSound) playKeyVoice(s, 'breakSlideCheer');
@@ -2685,7 +2691,7 @@ const lxnsChartTextCache = new Map();
     if (!w) { toast('浏览器阻止了打印窗口，请允许弹窗后重试'); return; }
     w.document.open();
     w.document.write('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><base href="' + document.baseURI + '"><title>打印</title>' +
-      '<link rel="stylesheet" href="styles.css?v=20261219-10"><style>body{background:#fff!important;padding:24px!important;display:block!important}.modal{position:static!important;width:100%!important;max-height:none!important;overflow:visible!important;box-shadow:none!important;padding:0!important;border:0!important;background:#fff!important;display:block!important}.modal-close,.modal-print-btn,.modal-actions,.chart-scroll-hint,.chart-note{display:none!important}.print-title{font:12px sans-serif;color:#888;margin-bottom:12px}.modal *{max-width:100%}.modal .chart-table-wrap{overflow:visible!important}@media print{@page{margin:12mm}}</style></head><body><div class="print-title">枕梦收藏品查询网站 · 详情打印</div>' +
+      '<link rel="stylesheet" href="styles.css?v=20261219-11"><style>body{background:#fff!important;padding:24px!important;display:block!important}.modal{position:static!important;width:100%!important;max-height:none!important;overflow:visible!important;box-shadow:none!important;padding:0!important;border:0!important;background:#fff!important;display:block!important}.modal-close,.modal-print-btn,.modal-actions,.chart-scroll-hint,.chart-note{display:none!important}.print-title{font:12px sans-serif;color:#888;margin-bottom:12px}.modal *{max-width:100%}.modal .chart-table-wrap{overflow:visible!important}@media print{@page{margin:12mm}}</style></head><body><div class="print-title">枕梦收藏品查询网站 · 详情打印</div>' +
       clone.outerHTML + '</body></html>');
     w.document.close();
     setTimeout(() => { try { w.focus(); w.print(); } catch (e) { /* ignore */ } }, 450);
