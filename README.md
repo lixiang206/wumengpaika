@@ -1,35 +1,71 @@
-# 枕梦收藏品查询网站（收藏品 + 乐曲查询）
+# 枕梦收藏品查询网站（收藏品 · 乐曲 · 资料 · 工具）
 
-舞萌DX（maimai DX）1.60 收藏品图鉴与乐曲资料查询站。**纯静态 HTML 页面**，可直接由 GitHub + Vercel 托管，不需要构建、不需要后端、不需要环境变量。
+舞萌DX（maimai DX）1.60 收藏品与乐曲资料查询站。**纯静态 HTML 页面**，由 GitHub + Vercel 托管，不需要构建、不需要后端、不需要环境变量。
 
-入口文件：**[index.html](index.html)**
+入口文件：**[index.html](index.html)**　·　线上地址：<https://www.maimaipaika.top/>
 
 ## 功能
 
+### 收藏品
+
 - 六类收藏品：**称号、头像、姓名框、背景、旅行伙伴、搭档**，共 **7,056** 件（称号 3,644 / 头像 1,289 / 姓名框 462 / 背景 439 / 旅行伙伴 1,195 / 搭档 27）
-- 每件收藏品显示 ID、图片、解锁条件；**日文解锁条件下方新增「中文翻译」**
-  - 已为 4,892 条不同条件生成中文对照，覆盖 5,848 件收藏品；原本就是中文的条件不重复显示翻译
+- 每件收藏品显示 ID、图片、解锁条件；**日文解锁条件下方提供「中文翻译」**
+  - 4,892 条不同条件生成中文对照，覆盖 5,848 件收藏品；原本就是中文的条件不重复显示翻译
   - 中文为按固定句式与词表整理的**非官方对照译文**；歌曲名、角色名、区域名等专有名词保留原文
-  - 支持按中文译文搜索
-- 点开收藏品详情可看大图、完整解锁条件与中文译文；称号用 CSS 徽章显示稀有度配色
+- 点开收藏品可看大图、完整原文与中文译文；称号使用 CSS 徽章显示稀有度配色
 - 多选收藏品，底部托盘批量复制 ID；跨分类选择自动带分类名
-- **乐曲查询**：共 **1,439** 首乐曲、**5,692** 个谱面
-  - 按曲名、曲师、ID、BPM 或分类搜索；按分类、版本筛选
-  - 每首乐曲：ID、曲绘、曲名、曲师、BPM、分类、版本
-  - 详细谱面表：BASIC / ADVANCED / EXPERT / MASTER / Re:MASTER（及宴会場「宴」），等级、定数、谱师，以及 **TAP / HOLD / SLIDE / TOUCH / BREAK / 合计**物量
-  - 17 个宴会場 L/R 双人谱显示的是左右两侧合计（与官方 maxNotes 一致）
-- 深链接：`#/title/5101`、`#/character/201`、`#/music/8`
-- 移动端适配；没有外部 API、没有第三方图片外链、不保留外部主站链接
+- 深链接：`#/title/5101`、`#/character/201`、`#/music/8`、`#/areas/1`、`#/courses/601001` 等
 
-## 预览
+### 乐曲
 
-![首页](docs/preview-home.png)
+- 共 **1,439** 首乐曲、**5,692** 个谱面
+- 按曲名、曲师、ID、BPM 或分类搜索；按分类、版本筛选
+- 每首乐曲：ID、**400×400 高清曲绘**、曲名、曲师、BPM、分类、版本
+- 详细谱面表：BASIC / ADVANCED / EXPERT / MASTER / Re:MASTER（及宴会場「宴」），等级、定数、谱师，以及 **TAP / HOLD / SLIDE / TOUCH / BREAK / 合计**物量
+- 17 个宴会場 L/R 双人谱显示左右两侧合计（与官方 maxNotes 一致）
+- 乐曲详情内额外提供：
+  - **谱面密度图**：每 4 小节一根柱，颜色由音符类型构成
+  - **物量节奏示意**：按密度段抽样的 5 轨动画，支持 0.5× / 1× / 2×、进度拖动；按谱面数据聚合，**不是实际键位与节拍还原**
+  - **相似乐曲推荐**：按 BPM、最高定数、最高物量、分类与曲师接近程度推荐 5 首
+  - **全屏查看曲绘 / 下载曲绘 PNG**
 
-![称号图鉴（含中文译文）](docs/preview-title.png)
+### 游戏资料页
 
-![乐曲查询](docs/preview-music.png)
+- **区域地图** `#/areas`：179 个区域、2,048 个距离奖励节点；查看各区域路线、奖励与解锁条件线索，可跳到对应收藏品或乐曲
+- **段位课程** `#/courses`：176 套课程（当前版本 30 套），每套 4 首曲目；生命、回复与判定扣血规则
+- **挑战** `#/challenges`：32 个挑战，每个含 5 天 Relax 日程、目标乐曲与生命 / 难度
+- **商店** `#/shop`：233 个条目，其中 11 个当前可见；分类、兑换价格与库存
+- **活动** `#/events`：897 条活动记录，其中 698 条带说明文字
+- **搭档亲密度奖励**：25 位搭档 × 6 个亲密度档位的 150 条奖励，已加入搭档详情
 
-![乐曲谱面物量](docs/preview-music-chart.png)
+### 工具（顶栏「工具」）
+
+| 工具 | 说明 |
+|---|---|
+| **名片工坊** `#/card` | 选称号、头像、姓名框、背景、旅行伙伴、搭档并输入玩家名，实时生成「舞萌DX」风格名片；Canvas 输出 1200×680 PNG，分享链接携带全部收藏品 ID 与玩家名 |
+| **版本差分** `#/updates` | 任选两个 `releaseTag`，比较新增 / 移除的收藏品与乐曲；大列表折叠，旅行伙伴因没有 `releaseTag` 不参与 |
+| **段位模拟器** `#/simulator` | 当前版本 30 套课程；每首输入 GREAT / GOOD / MISS，按 Course.xml 的 life / recover / 扣血规则逐步模拟生命值与是否通过 |
+| **并排对比** `#/compare` | 两件收藏品并排比较图片、条件、稀有度和元数据；或两首乐曲并排比较曲绘、BPM、等级、定数、物量 |
+| **Rating 计算器** `#/rating` | 按定数、达成率与评级系数计算单曲 Rating；输入当前 / 目标 Rating 做粗略目标规划 |
+| **段位 · 挑战日历** `#/calendar` | 按月浏览段位课程开放、挑战开始日期与活动说明的日期分布；点击日期查看当天记录 |
+| **打印 / 导出** `#/print` | 任意收藏品、乐曲、区域、课程详情可点「打印」得到干净详情页；导出收藏品 / 谱面 / 区域奖励 / 课程 CSV，全站 JSON 和 Markdown 摘要 |
+| **图鉴画廊** `#/gallery` | 七类图片（头像、姓名框、背景、称号、旅行伙伴、搭档、曲绘）的大图预览、上一张 / 下一张、3 秒自动轮播与分页缩略图 |
+
+### 搜索增强
+
+- 收藏品与乐曲支持**空格分隔多关键词**（AND）、全角 / 半角归一化、平假名 / 片假名统一
+- 乐曲支持数值条件：`定数>=13.7`、`bpm>180`、`tap>400`、`hold>=20`、`slide>10`、`touch>0`、`break<50`、`total>800`，可用 `const` / `物量` / `合计` / `=` 等写法；条件与普通关键词可混用
+- 示例：`定数>=13.7`、`bpm>180 定数>=14`、`MASTER tap>400`
+
+### 离线 / PWA
+
+- `manifest.webmanifest` + Service Worker (`sw.js`)；支持添加到主屏幕（standalone、主题色、192/512/maskable 图标）
+- 页脚「保存离线资源」会缓存 95 个图片资源（约 81.2 MiB）；应用外壳、四个数据文件与工具页面脚本随 Service Worker 安装缓存，可断网打开收藏品、乐曲与工具
+- 所有页面与数据都在同源静态文件内，无外部 API、无第三方图片外链
+
+### 移动端
+
+- 响应式布局：顶栏横向滑动、卡片网格、详情弹窗、工具表单、画廊与日历在 390px 宽度下无横向溢出
 
 ## 数据源（逆向到游戏客户端源头）
 
@@ -37,29 +73,29 @@
 
 | 内容 | 源文件 |
 |---|---|
-| 称号 | `Sinmai_Data/StreamingAssets/A000/title/*/Title.xml` |
-| 头像 | `.../A000/icon/*/Icon.xml` |
-| 姓名框 | `.../A000/plate/*/Plate.xml` |
-| 背景 | `.../A000/frame/*/Frame.xml` |
-| 搭档 | `.../A000/partner/*/Partner.xml` |
-| 旅行伙伴 | `.../A000/chara/*/Chara.xml` |
-| 旅行伙伴距离奖励 | `.../A000/map/*/Map.xml` + `.../A000/mapTreasure/*/MapTreasure.xml` |
-| 收藏品图片 | `.../A000/AssetBundleImages/{icon,nameplate,frame,partner,chara}/ui_*.ab` |
-| 乐曲资料 | `.../A000/music/*/Music.xml`、`.../A000/musicLevel/*/MusicLevel.xml` |
-| 谱面物量 | `.../A000/music/*/*.ma2` 末尾的 `T_NUM_*` / `T_REC_*` 统计 |
-| 曲绘 | `.../A000/AssetBundleImages/jacket_s/ui_jacket_*_s.ab`（用 Music.xml 的 `movieName.id` 对应，不是 music id） |
+| 称号 / 头像 / 姓名框 / 背景 / 搭档 / 旅行伙伴 | `A000/{title,icon,plate,frame,partner,chara}/*/*.xml` |
+| 旅行伙伴距离奖励 | `A000/map/*/Map.xml` + `A000/mapTreasure/*/MapTreasure.xml` |
+| 搭档亲密度奖励 | `A000/partnerCloseness/*/PartnerCloseness.xml` |
+| 收藏品图片 | `A000/AssetBundleImages/{icon,nameplate,frame,partner,chara}/ui_*.ab` |
+| 乐曲资料 | `A000/music/*/Music.xml`、`A000/musicLevel/*/MusicLevel.xml`、`A000/musicGenre/*`、`A000/musicVersion/*` |
+| 谱面物量 | `A000/music/*/*.ma2` 末尾的 `T_NUM_*` / `T_REC_*` 统计 |
+| 谱面密度时间轴 | `A000/music/*/*.ma2` 的音符行，按小节聚合为每 4 小节的类型计数 |
+| 曲绘 | `A000/AssetBundleImages/jacket/ui_jacket_*` 的 400px 版本（用 Music.xml 的 `movieName.id` 对应） |
+| 区域 / 课程 / 挑战 / 商店 / 活动 | `A000/{map,course,challenge,shopItem,event}/*` 对应 XML |
 
 - 收藏品：`normText` 原文保留，另加 `conditionZh` 中文对照（见 `tools/condition_zh.json`）
-- 旅行伙伴：1,008 条由 `map` / `mapTreasure` 计算为「在某某区域达到某距离后获得（区域奖励）」；其余 187 条没有距离记录，显示所属区域并注明以游戏内为准
-- 乐曲：1,439 首；谱面数 5,692；物量拆分规则为 `TAP = T_NUM_TAP − T_REC_TTP`、`HOLD = T_NUM_HLD − T_REC_THO`、`TOUCH = T_REC_TTP + T_REC_THO`、`SLIDE = T_NUM_SLD`、`BREAK = T_NUM_BRK`，合计等于该谱面的 `maxNotes`
-- 故事类称号条件也做了人工中文对照
+- 旅行伙伴：1,008 条由 `map` / `mapTreasure` 计算为「在某某区域达到某距离后获得」；其余 187 条没有距离记录，显示所属区域并注明以游戏内为准
+- 物量拆分规则：`TAP = T_NUM_TAP − T_REC_TTP`、`HOLD = T_NUM_HLD − T_REC_THO`、`TOUCH = T_REC_TTP + T_REC_THO`、`SLIDE = T_NUM_SLD`、`BREAK = T_NUM_BRK`，合计等于该谱面的 `maxNotes`
+- 段位模拟器的规则直接来自 `Course.xml` 的 `life` / `recover` / `*damage` 字段，是简化模型，不是官方模拟器
+- 密度与节奏图的音符类型分类为近似归类；柱状图与节奏图只用于观察难点段分布
 
 ### 图片打包
 
 - 收藏品 3,423 张独立图片打包为 **69 张 WebP 雪碧图**（`assets/sprites/`）
-- 1,312 张不同曲绘打包为 **17 张 WebP 雪碧图**（`assets/music/jackets/`）
+- 1,312 张不同曲绘打包为 **17 张 400px WebP 雪碧图**（`assets/music/jackets/`）
 - 首页保留 5 张收藏品预览小图（`assets/previews/`）
-- 当前总计约 **113 个文件、83.9 MiB**：`assets` 93 个文件、`data` 4.63 MiB、`docs` 4 张预览图、`tools` 7 个文件
+- 当前总计约 **121 个文件、89.8 MiB**（94,133,725 字节）；其中图片资源 95 个、约 81.2 MiB，数据 4 个文件、7.26 MiB
+- 为适配 Vercel Hobby 的 **100 MB 源文件上传上限**，收藏品雪碧图使用 WebP 质量 78、曲绘雪碧图使用质量 68 重新压缩；分辨率与雪碧图坐标未变。请勿直接添加未压缩大图
 
 > 注：1 个旅行伙伴「希望钥匙」ID `559999` 没有对应图片，页面自动显示占位；称号本来就是文字徽章，用 CSS 渲染。数据为 1.60 客户端主数据中的全部条目（含以后游戏版本标签的条目）。
 
@@ -70,34 +106,43 @@
 ├── index.html
 ├── styles.css
 ├── app.js
+├── sw.js                      Service Worker（离线壳 + 图片缓存 + 保存离线资源）
+├── manifest.webmanifest
+├── offline-assets.json        「保存离线资源」的图片清单
 ├── favicon.svg
 ├── vercel.json
 ├── data/
-│   ├── collections.js      收藏品数据 + 每件的 sprite 坐标 + conditionZh
-│   └── music.js            乐曲 / 谱面 / 物量 / 曲绘坐标
+│   ├── collections.js         收藏品数据 + sprite 坐标 + conditionZh
+│   ├── music.js               乐曲 / 谱面 / 物量 / 400px 曲绘坐标
+│   ├── extras.js              区域奖励 / 课程 / 挑战 / 商店 / 活动 / 搭档亲密度
+│   └── chart_density.js       5,692 张谱面的 4 小节密度直方图
 ├── assets/
-│   ├── sprites/            69 张收藏品雪碧图 + manifest.json
-│   ├── previews/           5 张首页预览图
+│   ├── icons/                 192 / 512 / maskable 512 PWA 图标
+│   ├── sprites/               69 张收藏品雪碧图 + manifest.json
+│   ├── previews/              5 张首页预览图
 │   └── music/
-│       ├── jackets/        17 张曲绘雪碧图
+│       ├── jackets/           17 张 400px 曲绘雪碧图
 │       └── manifest.json
-├── docs/                   页面预览截图
 ├── tools/
-│   ├── extract_assets.py       从游戏 AssetBundle 提取收藏品单图
-│   ├── build_sprites.py        收藏品单图 -> 雪碧图
-│   ├── build_data.py           收藏品数据 + 雪碧图坐标
-│   ├── translate_conditions.py 日本语条件 -> 中文对照（+ condition_zh.json）
-│   ├── build_music_assets.py   曲绘提取 + 雪碧图打包（需 UnityPy）
-│   └── build_music_data.py     Music.xml / MusicLevel / .ma2 -> data/music.js
+│   ├── extract_assets.py          从游戏 AssetBundle 提取收藏品单图
+│   ├── build_sprites.py           收藏品单图 -> 雪碧图
+│   ├── build_data.py              收藏品数据 + 雪碧图坐标
+│   ├── translate_conditions.py    日文条件 -> 中文对照（+ condition_zh.json）
+│   ├── build_music_assets.py      曲绘提取 + 雪碧图打包（--hd 用 400px 原始资源；需 UnityPy）
+│   ├── build_music_data.py        Music.xml / MusicLevel / .ma2 -> data/music.js
+│   ├── build_extra_data.py        区域、课程、挑战、商店、活动、搭档亲密度 -> data/extras.js
+│   ├── build_chart_density.py     .ma2 音符行 -> data/chart_density.js
+│   ├── build_pwa_icons.py         生成 PWA 图标（Pillow）
+│   └── build_offline_manifest.py  生成 offline-assets.json
 ├── README.md
 └── .gitignore
 ```
 
 ## 部署到 GitHub + Vercel
 
-### 用 GitHub Desktop（推荐，本项目的发布方式）
+### 用 GitHub Desktop（本项目的发布方式）
 
-1. 在 GitHub Desktop 中 Clone 你的仓库（或 `Add Local Repository` 选择本地仓库）。
+1. 在 GitHub Desktop 中 Clone 仓库 `lixiang206/wumengpaika`（或 Add Local Repository 选择本地仓库）。
 2. 将本项目文件夹中的内容复制进仓库根目录，确保看到 `index.html`、`data/`、`assets/` 等。
 3. 在 GitHub Desktop 左侧确认变更 → 填写 Summary → **Commit to main** → **Push origin**。
 4. Vercel 已连接仓库时会自动部署；没有连接时到 Vercel **Add New → Project** 导入仓库。
@@ -105,40 +150,43 @@
    - Build Command / Install Command：留空
    - Output Directory：`.`
 
-### GitHub 网页上传的限制
-
-GitHub 网页一次最多 100 个文件、单文件 25 MB。早期版本有 3,423 张独立图片需要拆成雪碧图才能网页上传；现在已经把图片合并，又增加了乐曲功能，总文件数约 113 个，**请直接用 GitHub Desktop / git 推送，不要再用网页逐批上传**。Zip 压缩包只用于下载和解压，不能直接当 GitHub 仓库上传。
-
-Vercel 的 `vercel.json` 仅设置静态资源缓存头，不需要任何重写规则。也可以本地预览：
+也可以本地预览：
 
 ```bash
 python -m http.server 8765
 # 打开 http://127.0.0.1:8765/
 ```
 
-## 后续更新数据（需要新版客户端）
+> GitHub 网页一次最多 100 个文件、单文件 25 MB。本项目有约 121 个文件，**请直接用 GitHub Desktop / git 推送，不要用网页逐批上传**。Zip 压缩包只用于下载和解压。
 
-需要 Python 3 + Pillow + UnityPy：
+## 后续更新数据
+
+需要 Python 3 + Pillow；曲绘/图标提取需要 UnityPy：
 
 ```bash
 pip install UnityPy Pillow
 
 # 收藏品单图（先放临时目录，不要直接传单图到 GitHub）
 python tools/extract_assets.py --game "E:\path\to\maimaiDX" --out "E:\path\to\individual_assets" --quality 80
-python tools/build_sprites.py --source "E:\path\to\individual_assets" --out assets --quality 86
+python tools/build_sprites.py --source "E:\path\to\individual_assets" --out assets --quality 78
 
-# 曲绘 + 乐曲数据
-python tools/build_music_assets.py --game "E:\path\to\maimaiDX" --out assets/music --quality 82
+# 400px 曲绘 + 乐曲数据（本包使用 quality 68 控制体积）
+python tools/build_music_assets.py --game "E:\path\to\maimaiDX" --out assets/music --hd --quality 68
 python tools/build_music_data.py --game "E:\path\to\maimaiDX"
 
-# 收藏品数据（会读取 tools/condition_zh.json 写入 conditionZh）
+# 收藏品数据（读取 tools/condition_zh.json 写入 conditionZh）
 python tools/build_data.py --game "E:\path\to\maimaiDX"
-# 如条件文本有变动，可重新生成译文表并写回 collections.js
-python tools/translate_conditions.py --write
+python tools/translate_conditions.py --write   # 如条件文本有变动
+
+# 资料页、谱面密度、PWA 资源
+python tools/build_extra_data.py --game "E:\path\to\maimaiDX"
+python tools/build_chart_density.py --game "E:\path\to\maimaiDX"
+python tools/build_pwa_icons.py
+python tools/build_offline_manifest.py
 ```
 
-`--game` 指向包含 `Sinmai_Data/StreamingAssets/A000` 的游戏根目录。
+`--game` 指向包含 `Sinmai_Data/StreamingAssets/A000` 的游戏根目录。更新数据或图片后，请同步修改 `index.html` / `sw.js` 的 `20261219-4` 版本号并重新运行 `build_offline_manifest.py`，避免 Service Worker 使用旧缓存。
 
 ## 声明
 
-非官方爱好者工具，与 SEGA / 华立科技无关。收藏品名称、解锁条件、图片、乐曲资料、谱面物量与曲绘均来自「舞萌DX」游戏客户端文件，版权归相关权利人所有。中文译文为非官方对照，仅供参考。请勿用于商业用途或违反游戏服务条款的用途。
+非官方爱好者工具，与 SEGA / 华立科技无关。收藏品名称、解锁条件、图片、乐曲资料、谱面物量、区域与课程数据和曲绘均来自「舞萌DX」游戏客户端文件，版权归相关权利人所有。中文译文为非官方对照，段位模拟器与 Rating 目标规划仅为参考，请以游戏内实际内容为准。请勿用于商业用途或违反游戏服务条款的用途。

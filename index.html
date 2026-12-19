@@ -5,10 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#fff3fa">
   <meta name="color-scheme" content="light">
-  <meta name="description" content="枕梦收藏品查询网站 — 舞萌DX 1.60 收藏品与乐曲查询：头像、姓名框、背景、称号、旅行伙伴、搭档的 ID、图片与中文解锁条件，以及乐曲 ID、曲绘、BPM、TAP / SLIDE / TOUCH 等谱面物量。">
+  <meta name="description" content="枕梦收藏品查询网站 — 舞萌DX 1.60 收藏品、乐曲与游戏资料查询：中文解锁条件、400px 高清曲绘、谱面物量与节奏预览、区域地图、段位课程与模拟器、挑战、商店、活动、名片工坊、版本差分、并排对比和 Rating 计算器。">
   <title>枕梦收藏品查询网站</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
-  <link rel="stylesheet" href="styles.css?v=20261219-zh-music">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="assets/icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css?v=20261219-4">
 </head>
 <body>
   <div class="bg-orbs" aria-hidden="true">
@@ -56,6 +58,10 @@
     <p class="footer-lead">非官方爱好者收藏品与乐曲查询工具 · 在梦境里挑一件喜欢的收藏品吧。</p>
     <p class="footer-disclaimer">收藏品名称、解锁条件与图片，以及乐曲谱面信息与曲绘，均来自「舞萌DX」1.60 客户端主数据与资源包。游戏内容版权归 SEGA、华立科技及相关权利人所有；本站与官方无关。</p>
     <p class="footer-meta" id="footer-meta"></p>
+    <div class="offline-box" id="offline-box">
+      <span class="offline-status" id="offline-status">可添加到主屏幕；也可联网保存全站离线资源。</span>
+      <button class="offline-btn" id="offline-save-btn" type="button">保存离线资源</button>
+    </div>
   </footer>
 
   <div class="selection-tray" id="selection-tray" hidden>
@@ -76,8 +82,10 @@
     <div class="noscript">本网站需要启用 JavaScript 才能加载收藏品数据。</div>
   </noscript>
 
-  <script src="data/collections.js?v=20261219-zh-music"></script>
-  <script src="data/music.js?v=20261219-zh-music"></script>
-  <script src="app.js?v=20261219-zh-music"></script>
+  <script src="data/collections.js?v=20261219-4"></script>
+  <script src="data/music.js?v=20261219-4"></script>
+  <script src="data/extras.js?v=20261219-4"></script>
+  <script src="data/chart_density.js?v=20261219-4"></script>
+  <script src="app.js?v=20261219-4"></script>
 </body>
 </html>

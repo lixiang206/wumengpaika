@@ -1,0 +1,22 @@
+{
+  "id": "./",
+  "name": "枕梦收藏品查询网站",
+  "short_name": "枕梦收藏品",
+  "description": "舞萌DX 1.60 收藏品、乐曲与游戏资料查询站",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#fff8fd",
+  "theme_color": "#fff3fa",
+  "icons": [
+    { "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "乐曲查询", "short_name": "乐曲", "url": "./#/music", "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "区域地图", "short_name": "区域", "url": "./#/areas", "icons": [{ "src": "assets/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] }
+  ]
+}

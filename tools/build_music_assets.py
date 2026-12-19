@@ -35,7 +35,7 @@ def jacket_id_of(music_root):
     return out
 
 
-def extract_jacket(path):
+def extract_jacket(path, size):
     import UnityPy
 
     env = UnityPy.load(path)
@@ -55,8 +55,8 @@ def extract_jacket(path):
         raise RuntimeError("no Texture2D in " + path)
     if best.mode not in ("RGB", "RGBA"):
         best = best.convert("RGBA")
-    if best.size != (200, 200):
-        best = best.resize((200, 200), Image.Resampling.LANCZOS)
+    if best.size != (size, size):
+        best = best.resize((size, size), Image.Resampling.LANCZOS)
     return best
 
 
@@ -66,12 +66,16 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--game", default=os.path.dirname(os.path.dirname(here)))
     ap.add_argument("--out", default=os.path.join(project, "assets", "music"))
-    ap.add_argument("--quality", type=int, default=82)
+    ap.add_argument("--quality", type=int, default=None)
+    ap.add_argument("--hd", action="store_true", help="use the 400px jacket bundles (high resolution)")
     args = ap.parse_args()
 
     a000 = os.path.join(args.game, "Sinmai_Data", "StreamingAssets", "A000")
     music_root = os.path.join(a000, "music")
-    src_root = os.path.join(a000, "AssetBundleImages", "jacket_s")
+    size = 400 if args.hd else 200
+    pad = 4 if args.hd else 2
+    quality = args.quality if args.quality is not None else (78 if args.hd else 82)
+    src_root = os.path.join(a000, "AssetBundleImages", "jacket" if args.hd else "jacket_s")
     mapping = jacket_id_of(music_root)
     unique_jids = sorted(set(mapping.values()))
     print("songs", len(mapping), "unique jackets", len(unique_jids))
@@ -82,7 +86,7 @@ def main():
         if fn.endswith(".webp"):
             os.remove(os.path.join(sheets_root, fn))
 
-    cell = 200 + PAD * 2
+    cell = size + pad * 2
     sheet_w, sheet_h = COLS * cell, ROWS * cell
     cap = COLS * ROWS
     sprite_by_jid = {}
@@ -96,7 +100,7 @@ def main():
         if sheet is None:
             return
         dest = os.path.join(sheets_root, f"jacket-{sheet_idx:02d}.webp")
-        sheet.save(dest, "WEBP", quality=args.quality, method=4)
+        sheet.save(dest, "WEBP", quality=quality, method=4)
         saved_bytes += os.path.getsize(dest)
 
     for i, jid in enumerate(unique_jids):
@@ -105,19 +109,19 @@ def main():
                 save_sheet()
             sheet_idx = i // cap
             sheet = Image.new("RGBA", (sheet_w, sheet_h), (0, 0, 0, 0))
-        src = os.path.join(src_root, f"ui_jacket_{jid:06d}_s.ab")
+        src = os.path.join(src_root, f"ui_jacket_{jid:06d}{'' if args.hd else '_s'}.ab")
         if not os.path.isfile(src):
             print("MISSING jacket", jid, src)
             sprite_by_jid[jid] = None
             continue
-        img = extract_jacket(src)
+        img = extract_jacket(src, size)
         col = i % cap
-        x = (col % COLS) * cell + PAD
-        y = (col // COLS) * cell + PAD
+        x = (col % COLS) * cell + pad
+        y = (col // COLS) * cell + pad
         sheet.alpha_composite(img, (x, y))
         sprite_by_jid[jid] = {
             "u": f"assets/music/jackets/jacket-{sheet_idx:02d}.webp",
-            "x": x, "y": y, "w": 200, "h": 200,
+            "x": x, "y": y, "w": size, "h": size,
             "sw": sheet_w, "sh": sheet_h,
         }
         if i and i % 100 == 0:
