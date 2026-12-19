@@ -160,27 +160,30 @@ def format_distance(v):
         return str(v)
 
 
-def attach_images(items_by_cat, manifest, project_root):
-    """Add img/w/h fields only for images that were extracted successfully."""
+def attach_sprites(items_by_cat, sprite_manifest, project_root):
+    """Attach sprite-sheet crop information for every collection image.
+
+    Each entry is {"u": sheet path, "x","y","w","h": crop in sheet pixels,
+    "sw","sh": sheet size}. The frontend turns that into a CSS background crop.
+    """
     for key, table, xmlfile, label, asset_key in CATEGORIES:
         if not asset_key:
             for it in items_by_cat[key]:
-                it["img"] = None
+                it["sprite"] = None
             continue
-        cat_manifest = manifest.get(asset_key, {})
+        cat_manifest = sprite_manifest.get(asset_key, {})
         missing = 0
         for it in items_by_cat[key]:
             padded = f"{it['id']:06d}"
             m = cat_manifest.get(padded)
-            rel = f"assets/{asset_key}/{padded}.webp"
-            if m and "w" in m and os.path.isfile(os.path.join(project_root, rel)):
-                it["img"] = rel
+            if m and m.get("u") and os.path.isfile(os.path.join(project_root, m["u"])):
+                it["sprite"] = m
                 it["w"] = m["w"]
                 it["h"] = m["h"]
             else:
-                it["img"] = None
+                it["sprite"] = None
                 missing += 1
-        print(f"images {key}: {len(items_by_cat[key])-missing}/{len(items_by_cat[key])}, missing {missing}")
+        print(f"sprites {key}: {len(items_by_cat[key])-missing}/{len(items_by_cat[key])}, missing {missing}")
 
 
 def main():
@@ -195,8 +198,10 @@ def main():
     table_root = os.path.join(args.game, "Sinmai_Data", "StreamingAssets", "A000")
     if not os.path.isdir(table_root):
         raise SystemExit("table root not found: " + table_root)
-    manifest_path = os.path.join(project_root, "assets", "manifest.json")
-    manifest = json.load(open(manifest_path, encoding="utf-8")) if os.path.isfile(manifest_path) else {}
+    manifest_path = os.path.join(project_root, "assets", "sprites", "manifest.json")
+    if not os.path.isfile(manifest_path):
+        raise SystemExit("sprite manifest not found; run tools/build_sprites.py first: " + manifest_path)
+    sprite_manifest = json.load(open(manifest_path, encoding="utf-8"))
 
     by_cat = parse_item_tables(table_root)
 
@@ -229,7 +234,7 @@ def main():
         for it in by_cat.get(key, []):
             it["conditionSource"] = "normText（游戏内条件文本）"
 
-    attach_images(by_cat, manifest, project_root)
+    attach_sprites(by_cat, sprite_manifest, project_root)
 
     # Strip internal bookkeeping fields.
     for key in by_cat:
@@ -252,7 +257,7 @@ def main():
             "siteTitle": "枕梦收藏品查询网站",
             "game": "maimai DX 舞萌DX",
             "version": "1.60",
-            "source": "游戏客户端 1.60 主数据（Table XML）+ 原始 AssetBundle 图片",
+            "source": "游戏客户端 1.60 主数据（Table XML）+ 原始 AssetBundle 图片（雪碧图打包）",
             "generatedAt": datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "counts": {c["key"]: c["count"] for c in categories},
         },

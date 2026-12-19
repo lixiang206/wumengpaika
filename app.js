@@ -23,6 +23,13 @@
   const RARE_ORDER = ['Normal', 'Bronze', 'Silver', 'Gold', 'Rainbow'];
   const PREVIEW_IDS = { title: 1, icon: 11, plate: 11, frame: 100101, chara: 101, partner: 11 };
   const PREVIEW_CLASS = { icon: 'icon-preview', plate: 'plate-preview', frame: 'frame-preview', chara: 'chara-preview', partner: 'partner-preview' };
+  const PREVIEW_FILES = {
+    icon: 'assets/previews/icon-000011.webp',
+    plate: 'assets/previews/plate-000011.webp',
+    frame: 'assets/previews/frame-100101.webp',
+    chara: 'assets/previews/chara-000101.webp',
+    partner: 'assets/previews/partner-000011.webp'
+  };
 
   const ICONS = {
     title: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.2l2.55 5.2 5.75.84-4.15 4.05.98 5.72L12 16.3l-5.13 2.7.98-5.72L3.7 9.24l5.75-.84z"/></svg>',
@@ -104,6 +111,21 @@
   function fallbackMedia(cat, title) {
     return '<div class="card-media is-fallback">' + '<span class="fallback-icon">' + (ICONS[cat] || '') + '</span>' + '<span>' + esc(title || '暂无图片') + '</span></div>';
   }
+  function spriteStyle(s) {
+    if (!s) return '';
+    const posX = s.sw === s.w ? 0 : (s.x / (s.sw - s.w)) * 100;
+    const posY = s.sh === s.h ? 0 : (s.y / (s.sh - s.h)) * 100;
+    const sizeX = (s.sw / s.w) * 100;
+    const sizeY = (s.sh / s.h) * 100;
+    return "background-image:url('" + esc(s.u) + "');" +
+      'background-size:' + sizeX.toFixed(4) + '% ' + sizeY.toFixed(4) + '%;' +
+      'background-position:' + posX.toFixed(4) + '% ' + posY.toFixed(4) + '%;' +
+      'aspect-ratio:' + s.w + ' / ' + s.h + ';';
+  }
+  function spriteHtml(s, label, extraClass) {
+    if (!s) return '';
+    return '<div class="sprite' + (extraClass ? ' ' + extraClass : '') + '" role="img" aria-label="' + esc(label) + '" style="' + spriteStyle(s) + '"></div>';
+  }
 
   /* ---------- navigation ---------- */
   function renderNav() {
@@ -123,13 +145,12 @@
 
   /* ---------- home ---------- */
   function previewFor(cat) {
-    const id = PREVIEW_IDS[cat];
-    let it = id != null ? ITEM_BY_KEY.get(cat + ':' + id) : null;
-    if (!it) it = ITEMS[cat].find((x) => x.img) || ITEMS[cat][0];
-    if (!it) return '';
-    if (cat === 'title') return titleBadgeHtml(it);
-    if (it.img) {
-      return '<img class="' + (PREVIEW_CLASS[cat] || '') + '" src="' + esc(it.img) + '" alt="" loading="lazy" decoding="async">';
+    if (cat === 'title') {
+      const it = ITEM_BY_KEY.get('title:1') || ITEMS.title[0];
+      return it ? titleBadgeHtml(it) : '';
+    }
+    if (PREVIEW_FILES[cat]) {
+      return '<img class="' + (PREVIEW_CLASS[cat] || '') + '" src="' + PREVIEW_FILES[cat] + '" alt="" loading="lazy" decoding="async">';
     }
     return '<span class="fallback-icon">' + (ICONS[cat] || '') + '</span>';
   }
@@ -258,9 +279,8 @@
     let media;
     if (cat === 'title') {
       media = '<div class="card-media title-media">' + titleBadgeHtml(it) + '</div>';
-    } else if (it.img) {
-      media = '<div class="card-media"><img src="' + esc(it.img) + '" alt="' + esc(it.name) + '" loading="lazy" decoding="async"' +
-        (it.w ? ' width="' + it.w + '" height="' + it.h + '"' : '') + '></div>';
+    } else if (it.sprite) {
+      media = '<div class="card-media">' + spriteHtml(it.sprite, it.name) + '</div>';
     } else {
       media = fallbackMedia(cat);
     }
@@ -423,9 +443,8 @@
   }
   function modalMediaHtml(it, cat) {
     if (cat === 'title') return titleBadgeHtml(it, true);
-    if (it.img) {
-      return '<img src="' + esc(it.img) + '" alt="' + esc(it.name) + '" decoding="async"' +
-        (it.w ? ' width="' + it.w + '" height="' + it.h + '"' : '') + '>';
+    if (it.sprite) {
+      return spriteHtml(it.sprite, it.name, 'modal-sprite');
     }
     return '<div style="text-align:center"><span class="fallback-icon">' + (ICONS[cat] || '') + '</span><div class="fallback-label">暂无图片</div></div>';
   }
