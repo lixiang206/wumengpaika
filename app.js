@@ -760,7 +760,7 @@ const lxnsChartTextCache = new Map();
     ['cheer', 'assets/chart/cheer.wav'], ['breakSlide', 'assets/chart/break_slide.wav'],
     ['breakSlideCheer', 'assets/chart/break_slide_cheer.wav'], ['touchHold', 'assets/chart/touch_hold.wav']
   ];
-  const KEY_SOUND_GAIN = { answer: 0.3, tap: 4.0, slide: 3.2, touch: 3.0, break: 2.4, ex: 2.4, cheer: 1.5, breakSlide: 2.8, breakSlideCheer: 1.5, touchHold: 2.0 };
+  const KEY_SOUND_GAIN = { answer: 1.5, tap: 2.5, slide: 2.5, touch: 2.5, break: 2.5, ex: 2.5, cheer: 2.5, breakSlide: 2.5, breakSlideCheer: 2.5, touchHold: 2.5 };
   const KEY_SOUND_LEAD_SEC = 0.05;
   const KEY_SOUND_LOOKAHEAD_SEC = 0.2;
   function loadChartSprites() {
@@ -830,17 +830,20 @@ const lxnsChartTextCache = new Map();
   }
   function playKeyVoices(s, ev, lateSec, whenCtx) {
     if (!ev) return;
-    if (ev.hasBaseSound) playKeyVoice(s, 'answer', 0, lateSec, false, whenCtx);
+    const gap = (ms) => Number.isFinite(ms) && ms > 0 ? ms / 1000 / (s.speed || 1) : 0;
+    if (ev.hasBaseSound || ev.hasTouchSound || ev.hasFireworkSound || ev.hasHoldEndSound || ev.hasTouchHoldEndSound || ev.hasTouchHoldEndFireworkSound) {
+      playKeyVoice(s, 'answer', 0, lateSec, false, whenCtx);
+    }
     if (ev.hasTapJudgeSound || ev.hasHoldEndSound) playKeyVoice(s, 'tap', 0, lateSec, false, whenCtx);
-    if (ev.hasBreakJudgeSound) { playKeyVoice(s, 'break', 0, lateSec, false, whenCtx); playKeyVoice(s, 'cheer', 0, lateSec, false, whenCtx); }
+    if (ev.hasBreakJudgeSound) { playKeyVoice(s, 'break', gap(ev.breakGapMs), lateSec, false, whenCtx); playKeyVoice(s, 'cheer', gap(ev.breakGapMs), lateSec, false, whenCtx); }
     if (ev.hasTouchSound || ev.hasTouchHoldSound || ev.hasTouchHoldEndSound) playKeyVoice(s, 'touch', 0, lateSec, false, whenCtx);
     if (ev.hasTouchHoldSound) {
       const holdMs = Math.min(ev.touchHoldDurationMs || 0, Number.isFinite(ev.touchHoldGapMs) ? ev.touchHoldGapMs : Infinity);
       playKeyVoice(s, 'touchHold', holdMs > 0 ? holdMs / 1000 / (s.speed || 1) : 0, lateSec, false, whenCtx);
     }
-    if (ev.hasSlideSound) playKeyVoice(s, 'slide', 0, lateSec, false, whenCtx);
-    if (ev.hasBreakSlideSound) playKeyVoice(s, 'breakSlide', 0, lateSec, false, whenCtx);
-    if (ev.hasBreakSlideCheerSound) playKeyVoice(s, 'breakSlideCheer', 0, lateSec, false, whenCtx);
+    if (ev.hasSlideSound) playKeyVoice(s, 'slide', gap(ev.slideGapMs), lateSec, false, whenCtx);
+    if (ev.hasBreakSlideSound) playKeyVoice(s, 'breakSlide', gap(ev.breakSlideGapMs), lateSec, false, whenCtx);
+    if (ev.hasBreakSlideCheerSound) playKeyVoice(s, 'breakSlideCheer', gap(ev.breakSlideCheerGapMs), lateSec, false, whenCtx);
   }
   function playLegacyKeySound(s, cat, lateSec, whenCtx) {
     playKeyVoice(s, ['tap', 'tap', 'slide', 'touch', 'break'][cat] || 'tap', 0, lateSec, false, whenCtx);
@@ -2805,7 +2808,7 @@ const lxnsChartTextCache = new Map();
     if (!w) { toast('浏览器阻止了打印窗口，请允许弹窗后重试'); return; }
     w.document.open();
     w.document.write('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><base href="' + document.baseURI + '"><title>打印</title>' +
-      '<link rel="stylesheet" href="styles.css?v=20261219-17"><style>body{background:#fff!important;padding:24px!important;display:block!important}.modal{position:static!important;width:100%!important;max-height:none!important;overflow:visible!important;box-shadow:none!important;padding:0!important;border:0!important;background:#fff!important;display:block!important}.modal-close,.modal-print-btn,.modal-actions,.chart-scroll-hint,.chart-note{display:none!important}.print-title{font:12px sans-serif;color:#888;margin-bottom:12px}.modal *{max-width:100%}.modal .chart-table-wrap{overflow:visible!important}@media print{@page{margin:12mm}}</style></head><body><div class="print-title">枕梦收藏品查询网站 · 详情打印</div>' +
+      '<link rel="stylesheet" href="styles.css?v=20261219-18"><style>body{background:#fff!important;padding:24px!important;display:block!important}.modal{position:static!important;width:100%!important;max-height:none!important;overflow:visible!important;box-shadow:none!important;padding:0!important;border:0!important;background:#fff!important;display:block!important}.modal-close,.modal-print-btn,.modal-actions,.chart-scroll-hint,.chart-note{display:none!important}.print-title{font:12px sans-serif;color:#888;margin-bottom:12px}.modal *{max-width:100%}.modal .chart-table-wrap{overflow:visible!important}@media print{@page{margin:12mm}}</style></head><body><div class="print-title">枕梦收藏品查询网站 · 详情打印</div>' +
       clone.outerHTML + '</body></html>');
     w.document.close();
     setTimeout(() => { try { w.focus(); w.print(); } catch (e) { /* ignore */ } }, 450);
