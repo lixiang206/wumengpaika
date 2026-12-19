@@ -956,6 +956,8 @@ kbd { display: inline-block; padding: 0 5px; border-radius: 5px; border: 1px sol
 .cp-key-toggle { display: inline-flex; align-items: center; gap: 4px; color: #ffd0e9; font-size: 0.7rem; font-weight: 700; white-space: nowrap; }
 .cp-key-toggle input { accent-color: #ff8bc7; }
 .cp-key-vol { width: 68px; height: 4px; accent-color: #ff8bc7; }
+.cp-vol-label { display: inline-flex; align-items: center; gap: 4px; color: #ffd0e9; font-size: 0.7rem; font-weight: 700; white-space: nowrap; }
+.cp-audio-vol { accent-color: #9ad4ff; }
 .cp-audio-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 9px; padding-top: 9px; border-top: 1px solid rgba(255, 255, 255, 0.1); color: #cdb9e5; font-size: 0.68rem; }
 .cp-file-btn { display: inline-flex; align-items: center; height: 34px; padding: 0 12px; border-radius: 999px; border: 1.5px solid rgba(255, 178, 219, 0.6); background: rgba(255, 167, 216, 0.12); color: #ffd5ed; font-size: 0.73rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
 .cp-file-btn:hover { background: rgba(255, 167, 216, 0.2); }
