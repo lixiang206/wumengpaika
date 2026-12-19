@@ -805,7 +805,7 @@ const lxnsChartTextCache = new Map();
     }
     return keyAudioPromise;
   }
-  function playKeyVoice(s, name, durationSec, lateSec) {
+  function playKeyVoice(s, name, durationSec, lateSec, loop) {
     if (!s.keySoundOn || !keyAudioCtx || !keyAudioBuffers) return;
     const buf = keyAudioBuffers[name];
     if (!buf) return;
@@ -817,6 +817,9 @@ const lxnsChartTextCache = new Map();
     src.connect(gain); gain.connect(keyAudioMaster || keyAudioCtx.destination);
     const offset = Math.min(KEY_SOUND_LEAD_SEC, Math.max(0, buf.duration - 0.005));
     const remain = durationSec > 0 && Number.isFinite(durationSec) ? durationSec : 0;
+    if (loop && remain > 0 && buf.duration > offset) {
+      src.loop = true; src.loopStart = offset; src.loopEnd = buf.duration;
+    }
     try {
       src.start(keyAudioCtx.currentTime, offset);
       if (remain > 0) src.stop(keyAudioCtx.currentTime + Math.max(0.01, remain));
@@ -826,7 +829,6 @@ const lxnsChartTextCache = new Map();
     if (!ev) return;
     if (ev.hasBaseSound) playKeyVoice(s, 'answer', 0, lateSec);
     if (ev.hasTapJudgeSound || ev.hasHoldEndSound) playKeyVoice(s, 'tap', 0, lateSec);
-    if (ev.hasExJudgeSound) playKeyVoice(s, 'ex', 0, lateSec);
     if (ev.hasBreakJudgeSound) { playKeyVoice(s, 'break', 0, lateSec); playKeyVoice(s, 'cheer', 0, lateSec); }
     if (ev.hasTouchSound || ev.hasTouchHoldSound || ev.hasTouchHoldEndSound) playKeyVoice(s, 'touch', 0, lateSec);
     if (ev.hasTouchHoldSound) {
@@ -846,6 +848,13 @@ const lxnsChartTextCache = new Map();
       for (const ev of s.lxAudioEvents) {
         if (ev.time > to) break;
         if (ev.time > from) playKeyVoices(s, ev, Math.max(0, to - ev.time));
+      }
+      for (const ev of s.exEvents || []) {
+        if (ev.time > to) break;
+        if (ev.time > from) {
+          const exDur = ev.durationSec > 0 ? ev.durationSec / (s.speed || 1) : 0;
+          playKeyVoice(s, 'ex', exDur, 0, exDur > 0);
+        }
       }
       return;
     }
@@ -1135,7 +1144,7 @@ const lxnsChartTextCache = new Map();
     if (cpState) closeChartPlayer();
     stopDensityPlayback();
     const d = song.charts.some((c) => c.d === chartD) ? chartD : song.charts[song.charts.length - 1].d;
-    cpState = { song, chartD: d, events: [], segs: [], res: 384, duration: 0, time: 0, playing: false, speed: 1, offset: 0, raf: 0, lastTs: 0, loading: true, loadToken: 0, audio: null, audioName: '', audioObjectUrl: null, audioSource: '', keySoundOn: true, keyVolume: 1, sfxCursor: 0, lxChart: null, lxTimeline: null, lxAudioEvents: null };
+    cpState = { song, chartD: d, events: [], segs: [], res: 384, duration: 0, time: 0, playing: false, speed: 1, offset: 0, raf: 0, lastTs: 0, loading: true, loadToken: 0, audio: null, audioName: '', audioObjectUrl: null, audioSource: '', keySoundOn: true, keyVolume: 1, sfxCursor: 0, lxChart: null, lxTimeline: null, lxAudioEvents: null, exEvents: [] };
     const root = document.getElementById('chart-player');
     root.hidden = false;
     if (cpRenderer) cpRenderer.resize();
@@ -1207,6 +1216,7 @@ const lxnsChartTextCache = new Map();
     s.lxChart = null;
     s.lxTimeline = null;
     s.lxAudioEvents = null;
+    s.exEvents = [];
     document.getElementById('cp-chart').value = chartD;
     const loadEl = document.getElementById('cp-loading');
     loadEl.style.display = 'flex'; loadEl.textContent = '谱面载入中…';
@@ -1232,6 +1242,20 @@ const lxnsChartTextCache = new Map();
         const leadInMs = 60000 * 4 / (Number(lxChart.bpm) || 1);
         const firstMs = lxChart.firstMs || 0;
         s.lxAudioEvents = window.LXNSChartEngine.prepareAudioEvents(lxChart.notes).map((ev) => ({ ...ev, time: (ev.timeMs - leadInMs + firstMs) / 1000 }));
+        const exByTime = new Map();
+        for (const n of lxChart.notes) {
+          if (!n.isEx) continue;
+          const time = (n.timingMs - leadInMs + firstMs) / 1000;
+          let durMs = 0;
+          if (n.type === 'slide') durMs = (Number(n.delayMs) || 0) + (Number(n.durationMs) || 0);
+          else if (n.type.startsWith('hold-start') || n.type.startsWith('touch-hold-start')) {
+            if (Number(n.durationMs) > 0) durMs = Number(n.durationMs);
+            else if (Number(n.duration) > 0) durMs = Number(n.duration) * 60000 / (Number(n.bpm) || Number(lxChart.bpm) || 1);
+          }
+          const key = time.toFixed(3), prev = exByTime.get(key);
+          if (!prev || prev.durationSec < durMs / 1000) exByTime.set(key, { time, durationSec: durMs / 1000 });
+        }
+        s.exEvents = [...exByTime.values()].sort((a, b) => a.time - b.time);
       }
       await loadChartSprites();
       if (cpState !== s || token !== s.loadToken) return;
@@ -2721,7 +2745,7 @@ const lxnsChartTextCache = new Map();
     if (!w) { toast('浏览器阻止了打印窗口，请允许弹窗后重试'); return; }
     w.document.open();
     w.document.write('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><base href="' + document.baseURI + '"><title>打印</title>' +
-      '<link rel="stylesheet" href="styles.css?v=20261219-15"><style>body{background:#fff!important;padding:24px!important;display:block!important}.modal{position:static!important;width:100%!important;max-height:none!important;overflow:visible!important;box-shadow:none!important;padding:0!important;border:0!important;background:#fff!important;display:block!important}.modal-close,.modal-print-btn,.modal-actions,.chart-scroll-hint,.chart-note{display:none!important}.print-title{font:12px sans-serif;color:#888;margin-bottom:12px}.modal *{max-width:100%}.modal .chart-table-wrap{overflow:visible!important}@media print{@page{margin:12mm}}</style></head><body><div class="print-title">枕梦收藏品查询网站 · 详情打印</div>' +
+      '<link rel="stylesheet" href="styles.css?v=20261219-16"><style>body{background:#fff!important;padding:24px!important;display:block!important}.modal{position:static!important;width:100%!important;max-height:none!important;overflow:visible!important;box-shadow:none!important;padding:0!important;border:0!important;background:#fff!important;display:block!important}.modal-close,.modal-print-btn,.modal-actions,.chart-scroll-hint,.chart-note{display:none!important}.print-title{font:12px sans-serif;color:#888;margin-bottom:12px}.modal *{max-width:100%}.modal .chart-table-wrap{overflow:visible!important}@media print{@page{margin:12mm}}</style></head><body><div class="print-title">枕梦收藏品查询网站 · 详情打印</div>' +
       clone.outerHTML + '</body></html>');
     w.document.close();
     setTimeout(() => { try { w.focus(); w.print(); } catch (e) { /* ignore */ } }, 450);
