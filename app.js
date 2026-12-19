@@ -568,6 +568,7 @@
       '</select></label>' +
       '<button class="action-btn action-btn-primary" type="button" data-density-play="true">▶ 播放节奏</button>' +
       '<button class="action-btn" type="button" data-open-chart-player="true">▶ 谱面回放</button>' +
+      (song.id !== 11879 ? '<button class="action-btn" type="button" data-open-lxns-preview="true">查分器完整预览 ↗</button>' : '') +
       '<span class="density-info" id="density-info"></span></div>' +
       '<div class="density-bars" id="density-bars" role="img" aria-label="谱面每 4 小节音符数量柱状图"></div>' +
       '<div class="rhythm-preview"><div class="rhythm-head"><b>物量节奏示意</b>' +
@@ -879,6 +880,52 @@
       if (err && err.name !== 'AbortError' && st) st.textContent = '选择 SoundData 文件夹失败：' + (err.message || err);
     }
   }
+  function lxnsChartUrl(song, chartD) {
+    const idx = { basic: 0, advanced: 1, expert: 2, master: 3, remaster: 4 }[chartD];
+    const q = new URLSearchParams({ game: 'maimai', chart_id: String(song.id), difficulty: String(idx == null ? 0 : idx) });
+    return 'https://maimai.lxns.net/chart?' + q.toString();
+  }
+  function closeLxnsPreview() {
+    const el = document.getElementById('lxns-preview');
+    if (el) el.remove();
+  }
+  function openLxnsPreview(songId, chartD) {
+    const song = SONG_BY_ID.get(Number(songId));
+    if (!song) return;
+    if (song.id === 11879) { toast('LXNS 的曲库暂未收录这张谱面'); return; }
+    if (cpState) pauseChartPlayback();
+    closeLxnsPreview();
+    const url = lxnsChartUrl(song, chartD);
+    const wrap = document.createElement('div');
+    wrap.id = 'lxns-preview'; wrap.className = 'lxns-preview';
+    wrap.innerHTML =
+      '<div class="lxns-head"><div class="lxns-title"><b>谱面预览 · 完整版</b><small>落雪咖啡屋 maimai DX 查分器 · 第三方页面</small></div>' +
+        '<div class="lxns-actions"><a class="cp-btn" href="' + esc(url) + '" target="_blank" rel="noopener">新窗口打开 ↗</a>' +
+        '<button class="cp-btn cp-btn-primary" type="button" data-lxns-close="true">关闭预览</button></div></div>' +
+      '<iframe class="lxns-frame" src="' + esc(url) + '" title="LXNS 谱面预览" allow="autoplay; fullscreen; clipboard-write" allowfullscreen loading="eager"></iframe>' +
+      '<div class="lxns-foot">由 maimai.lxns.net 提供 · 需要联网 · 完整 SLIDE / TOUCH、原曲与打击音效由查分器页面加载。若空白或提示加载失败，可点「新窗口打开」。</div>';
+    document.body.appendChild(wrap);
+    wrap.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-lxns-close]')) closeLxnsPreview(); });
+  }
+  async function loadLxnsOnlineAudio(silent) {
+    const s = cpState; if (!s || s.song.id === 11879) return false;
+    const st = document.getElementById('cp-online-status');
+    if (!silent && st) st.textContent = '正在载入 LXNS 在线音源…';
+    const cue = s.song.cueId || (s.song.id % 10000);
+    const name = 'music' + String(cue).padStart(6, '0') + '.mp3';
+    const url = 'https://assets2.lxns.net/maimai/music/' + encodeURIComponent(cue) + '.mp3';
+    try {
+      const res = await fetch(url, { method: 'HEAD' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      if (cpState !== s) return false;
+      attachChartAudio(url, name, 'lxns');
+      if (st) st.textContent = '已载入 LXNS 在线音源（落雪咖啡屋公开资源 CDN，第三方资源）。';
+      return true;
+    } catch (err) {
+      if (cpState === s && st && (!silent || !st.textContent)) st.textContent = 'LXNS 在线音源载入失败：' + (err && err.message || err) + '。可改用官方 AWB 或本地音频。';
+      return false;
+    }
+  }
   async function loadChartNotesData() {
     if (chartNotesData) return chartNotesData;
     if (!chartNotesPromise) {
@@ -948,7 +995,8 @@
         '<div class="cp-head"><div><div class="cp-kicker">◆ 谱面回放 · 真实音符时间轴</div><h2 class="cp-title" id="cp-title"></h2></div>' +
           '<button class="cp-close" type="button" data-cp-close="true" aria-label="关闭谱面回放">×</button></div>' +
         '<div class="cp-metabar"><label class="cp-field"><span>难度</span><select id="cp-chart"></select></label>' +
-          '<span class="cp-meta" id="cp-meta"></span><span class="cp-warning">简化谱面 · 非官方 · 无视频</span></div>' +
+          '<span class="cp-meta" id="cp-meta"></span><span class="cp-warning">简化谱面 · 非官方 · 无视频</span>' +
+          '<button class="cp-btn cp-btn-mini" id="cp-lxns-open" type="button">查分器完整预览 ↗</button></div>' +
         '<div class="chart-player-stage"><canvas id="chart-player-canvas" width="1000" height="560" aria-label="圆形谱面回放"></canvas>' +
           '<div class="cp-loading" id="cp-loading">谱面载入中…</div>' +
           '<div class="cp-legend"><span class="cp-legend-title">音符类型</span>' +
@@ -963,13 +1011,14 @@
           '<input class="cp-key-vol" id="cp-key-volume" type="range" min="0" max="1" step="0.05" value="0.6" aria-label="key音音量"></div>' +
         '<div class="cp-audio-row"><label class="cp-file-btn">选择官方 AWB<input id="cp-awb-file" type="file" accept=".awb"></label>' +
           '<button class="cp-btn" id="cp-sounddir" type="button">选择 SoundData 文件夹</button>' +
+          '<button class="cp-btn" id="cp-lxns-audio" type="button">载入 LXNS 在线音源</button>' +
           '<label class="cp-file-btn">选择本地音频<input id="cp-audio-file" type="file" accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a"></label>' +
           '<button class="cp-btn" id="cp-online" type="button">在线找同曲音源</button>' +
           '<button class="cp-btn" id="cp-audio-clear" type="button" hidden>清除音源</button>' +
           '<label class="cp-offset-label" title="谱面时间 = 音频时间 + 偏移秒数，默认 0；包内没有单独的起始偏移字段">偏移/起始 <input id="cp-offset" type="number" step="0.01" value="0"> 秒</label>' +
           '<span class="cp-audio-name" id="cp-audio-name">未载入音频（可静音看谱面）</span></div>' +
         '<div class="cp-online-status" id="cp-online-status" aria-live="polite"></div>' +
-        '<p class="cp-help"><b>官方音源（推荐，最准确）</b>：「选择官方 AWB」选游戏目录 <code>Sinmai_Data/StreamingAssets/A000/SoundData/musicXXXXXX.awb</code>，或「选择 SoundData 文件夹」后当前/之后的乐曲会自动匹配同名 AWB；浏览器用 HCA 解码器直接播放游戏原始音源，不请求服务器。官方服务器只提供加密的 option / patch 包，没有可用的全曲音频直链接。也可选本机 MP3 / WAV / OGG / FLAC / M4A，或用「在线找同曲音源」从第三方 MajdataNet 搜索同名玩家上传音频（第三方，不保证覆盖或与官方同版本）。偏移/起始位置可在下方自己填：谱面时间 = 音频时间 + 偏移秒数，默认 0。key音使用 Mai2Cue 的 TAP / SLIDE / TOUCH / BREAK 音效，到达按键时自动播放，可开关或调音量。</p>' +
+        '<p class="cp-help"><b>官方音源（推荐，最准确）</b>：「选择官方 AWB」选游戏目录 <code>Sinmai_Data/StreamingAssets/A000/SoundData/musicXXXXXX.awb</code>，或「选择 SoundData 文件夹」后当前/之后的乐曲会自动匹配同名 AWB；浏览器用 HCA 解码器直接播放游戏原始音源，不请求服务器。官方服务器只提供加密的 option / patch 包，没有可用的全曲音频直链接。打开谱面回放时会自动尝试载入 <b>LXNS 公共资源 CDN</b> 的同曲 MP3（assets2.lxns.net，落雪咖啡屋查分器的公开资源），也可先停用或换成官方 AWB。谱面详情里的「查分器完整预览」会嵌入 <b>maimai.lxns.net</b> 的谱面预览（含完整 SLIDE 路径、TOUCH 判定区、打击音效/音频与时间轴，第三方页面，需要联网）。也可选本机 MP3 / WAV / OGG / FLAC / M4A，或用「在线找同曲音源」搜索 MajdataNet 同名玩家上传音频（第三方，不保证覆盖或与官方同版本）。偏移/起始位置可在下方自己填：谱面时间 = 音频时间 + 偏移秒数，默认 0。key音使用 Mai2Cue 的 TAP / SLIDE / TOUCH / BREAK 音效，到达按键时自动播放，可开关或调音量。</p>' +
       '</div>';
     document.body.appendChild(root);
     chartPlayerDomReady = true;
@@ -996,6 +1045,8 @@
       e.target.value = '';
     });
     root.querySelector('#cp-sounddir').addEventListener('click', chooseGameSoundDirectory);
+    root.querySelector('#cp-lxns-audio').addEventListener('click', () => loadLxnsOnlineAudio(false));
+    root.querySelector('#cp-lxns-open').addEventListener('click', () => { if (cpState) openLxnsPreview(cpState.song.id, cpState.chartD); });
     if (!('showDirectoryPicker' in window)) root.querySelector('#cp-sounddir').hidden = true;
     root.querySelector('#cp-key-on').addEventListener('change', (e) => { if (cpState) cpState.keySoundOn = e.target.checked; });
     root.querySelector('#cp-key-volume').addEventListener('input', (e) => { if (cpState) cpState.keyVolume = parseFloat(e.target.value) || 0; });
@@ -1035,7 +1086,11 @@
     document.getElementById('cp-key-volume').value = '0.6';
     updateChartPlayerUI();
     await loadChartForPlayer(d);
-    if (cpState && cpState.song === song && gameSoundDirHandle) loadOfficialFromDirectory(true);
+    if (cpState && cpState.song === song) {
+      let officialLoaded = false;
+      if (gameSoundDirHandle) officialLoaded = await loadOfficialFromDirectory(true);
+      if (!officialLoaded && cpState && cpState.song === song) loadLxnsOnlineAudio(true);
+    }
   }
   function closeChartPlayer() {
     if (!cpState) { const r = document.getElementById('chart-player'); if (r) r.hidden = true; return; }
@@ -1315,7 +1370,7 @@
     });
     s.audio = audio; s.audioName = name; s.audioSource = source; s.audioObjectUrl = objectUrl || null;
     const nameEl = document.getElementById('cp-audio-name');
-    if (nameEl) nameEl.textContent = (source === 'majdata' ? 'MajdataNet 音源 · ' : source === 'official' ? '官方 AWB 解码 · ' : '本地音频 · ') + name;
+    if (nameEl) nameEl.textContent = (source === 'majdata' ? 'MajdataNet 音源 · ' : source === 'official' ? '官方 AWB 解码 · ' : source === 'lxns' ? 'LXNS 在线音源 · ' : '本地音频 · ') + name;
     const clear = document.getElementById('cp-audio-clear'); if (clear) clear.hidden = false;
     updateChartPlayerUI();
   }
@@ -2522,7 +2577,7 @@
     if (!w) { toast('浏览器阻止了打印窗口，请允许弹窗后重试'); return; }
     w.document.open();
     w.document.write('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><base href="' + document.baseURI + '"><title>打印</title>' +
-      '<link rel="stylesheet" href="styles.css?v=20261219-6"><style>body{background:#fff!important;padding:24px!important;display:block!important}.modal{position:static!important;width:100%!important;max-height:none!important;overflow:visible!important;box-shadow:none!important;padding:0!important;border:0!important;background:#fff!important;display:block!important}.modal-close,.modal-print-btn,.modal-actions,.chart-scroll-hint,.chart-note{display:none!important}.print-title{font:12px sans-serif;color:#888;margin-bottom:12px}.modal *{max-width:100%}.modal .chart-table-wrap{overflow:visible!important}@media print{@page{margin:12mm}}</style></head><body><div class="print-title">枕梦收藏品查询网站 · 详情打印</div>' +
+      '<link rel="stylesheet" href="styles.css?v=20261219-7"><style>body{background:#fff!important;padding:24px!important;display:block!important}.modal{position:static!important;width:100%!important;max-height:none!important;overflow:visible!important;box-shadow:none!important;padding:0!important;border:0!important;background:#fff!important;display:block!important}.modal-close,.modal-print-btn,.modal-actions,.chart-scroll-hint,.chart-note{display:none!important}.print-title{font:12px sans-serif;color:#888;margin-bottom:12px}.modal *{max-width:100%}.modal .chart-table-wrap{overflow:visible!important}@media print{@page{margin:12mm}}</style></head><body><div class="print-title">枕梦收藏品查询网站 · 详情打印</div>' +
       clone.outerHTML + '</body></html>');
     w.document.close();
     setTimeout(() => { try { w.focus(); w.print(); } catch (e) { /* ignore */ } }, 450);
@@ -2993,6 +3048,7 @@
   }
   function closeModal(fromRoute) {
     if (!state.modal) return;
+    closeLxnsPreview();
     closeChartPlayer();
     stopDensityPlayback();
     const lightbox = document.getElementById('lightbox'); if (lightbox) lightbox.remove();
@@ -3350,6 +3406,7 @@
     if (t.classList && t.classList.contains('modal-backdrop')) { closeModal(false); return; }
     if (t.closest && t.closest('[data-density-play]')) { toggleDensityPlayback(); return; }
     if (t.closest && t.closest('[data-open-chart-player]')) { if (state.modal && state.modal.cat === 'music') openChartPlayer(state.modal.id, densityState.chart); return; }
+    if (t.closest && t.closest('[data-open-lxns-preview]')) { if (state.modal && state.modal.cat === 'music') openLxnsPreview(state.modal.id, densityState.chart); return; }
     if (t.closest && t.closest('[data-jacket-fullscreen]')) { if (state.modal && state.modal.cat === 'music') openJacketLightbox(state.modal.id); return; }
     if (t.closest && t.closest('[data-jacket-download]')) { if (state.modal && state.modal.cat === 'music') downloadJacketImage(state.modal.id); return; }
     if (t.closest && t.closest('[data-modal-print]')) { printCurrentModal(); return; }
@@ -3380,6 +3437,7 @@
 
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
+    if (document.getElementById('lxns-preview')) { closeLxnsPreview(); return; }
     const chartPlayerEl = document.getElementById('chart-player');
     if (chartPlayerEl && !chartPlayerEl.hidden) { closeChartPlayer(); return; }
     const lightbox = document.getElementById('lightbox');

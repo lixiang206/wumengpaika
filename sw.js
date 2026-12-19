@@ -1,5 +1,5 @@
 /* 枕梦收藏品查询网站 - service worker (PWA offline shell + lazily cached images) */
-const VERSION = '20261219-6';
+const VERSION = '20261219-7';
 const SHELL_CACHE = 'zm-shell-' + VERSION;
 const RUNTIME_CACHE = 'zm-runtime-' + VERSION;
 const CORE = [
