@@ -1,4 +1,4 @@
-# 枕梦收藏品查询网站（收藏品 · 乐曲 · 资料 · 工具）
+# 枕梦的舞萌收藏品查询网站（收藏品 · 乐曲 · 资料 · 工具）
 
 舞萌DX（maimai DX）1.60 收藏品与乐曲资料查询站。**纯静态 HTML 页面**，由 GitHub + Vercel 托管，不需要构建、不需要后端、不需要环境变量。
 
@@ -201,7 +201,7 @@ python tools/build_pwa_icons.py
 python tools/build_offline_manifest.py
 ```
 
-`--game` 指向包含 `Sinmai_Data/StreamingAssets/A000` 的游戏根目录。更新数据或图片后，请同步修改 `index.html` / `sw.js` 的 `20261219-20` 版本号并重新运行 `build_offline_manifest.py`，避免 Service Worker 使用旧缓存。
+`--game` 指向包含 `Sinmai_Data/StreamingAssets/A000` 的游戏根目录。更新数据或图片后，请同步修改 `index.html` / `sw.js` 的 `20261222-21` 版本号并重新运行 `build_offline_manifest.py`，避免 Service Worker 使用旧缓存。
 
 ## 声明
 

@@ -1,4 +1,4 @@
-/* 枕梦收藏品查询网站 — static single-page application */
+/* 枕梦的舞萌收藏品查询网站 — static single-page application */
 (function () {
   'use strict';
 
@@ -285,7 +285,7 @@
   }
   function renderHome() {
     const total = NAV_KEYS.reduce((sum, k) => sum + ITEMS[k].length, 0);
-    const title = META.siteTitle || '枕梦收藏品查询网站';
+    const title = META.siteTitle || '枕梦的舞萌收藏品查询网站';
     const cardsHtml = CATS.map((c) =>
       '<a class="category-card" href="#/' + navRoute(c.key) + '">' +
         '<div class="cat-preview">' + previewFor(c.key) + '</div>' +
@@ -2282,7 +2282,7 @@ const lxnsChartTextCache = new Map();
     ctx.fillText(nm, 608, 566, 566);
     ctx.shadowColor = 'transparent';
     ctx.font = '600 20px "Microsoft YaHei", sans-serif'; ctx.fillStyle = 'rgba(255,255,255,.8)'; ctx.textAlign = 'right';
-    ctx.fillText('枕梦收藏品查询网站', 1152, 652);
+    ctx.fillText('枕梦的舞萌收藏品查询网站', 1152, 652);
     return true;
   }
   async function saveNameCardImage(btn) {
@@ -2791,7 +2791,7 @@ const lxnsChartTextCache = new Map();
     } else if (kind === 'all-json') {
       downloadText('zhenmeng-data.json', JSON.stringify({ exportedAt: new Date().toISOString(), collections: DATA, music: MUSIC, extras: EXTRA }), 'application/json;charset=utf-8');
     } else if (kind === 'summary-md') {
-      const lines = ['# 枕梦收藏品查询网站 · 数据摘要', '', '- 站名：' + META.siteTitle, '- 收藏品：' + DATA.meta.counts.title + ' 称号 / ' + DATA.meta.counts.icon + ' 头像 / ' + DATA.meta.counts.plate + ' 姓名框 / ' + DATA.meta.counts.frame + ' 背景 / ' + DATA.meta.counts.chara + ' 旅行伙伴 / ' + DATA.meta.counts.partner + ' 搭档', '- 乐曲：' + SONGS.length + ' 首 / ' + MUSIC.meta.chartCount + ' 个谱面', '- 区域：' + AREAS.length + ' 个 / ' + AREAS.reduce((n, a) => n + a.rewards.length, 0) + ' 个奖励节点', '- 段位课程：' + COURSES.length + ' 套', '- 挑战：' + CHALLENGES.length + ' 个', '- 商店条目：' + SHOP_ITEMS.length + ' 个', '- 活动记录：' + EVENTS.length + ' 条', '', '数据来自舞萌DX 1.60 客户端主数据与资源包；中文译文为非官方对照。'];
+      const lines = ['# 枕梦的舞萌收藏品查询网站 · 数据摘要', '', '- 站名：' + META.siteTitle, '- 收藏品：' + DATA.meta.counts.title + ' 称号 / ' + DATA.meta.counts.icon + ' 头像 / ' + DATA.meta.counts.plate + ' 姓名框 / ' + DATA.meta.counts.frame + ' 背景 / ' + DATA.meta.counts.chara + ' 旅行伙伴 / ' + DATA.meta.counts.partner + ' 搭档', '- 乐曲：' + SONGS.length + ' 首 / ' + MUSIC.meta.chartCount + ' 个谱面', '- 区域：' + AREAS.length + ' 个 / ' + AREAS.reduce((n, a) => n + a.rewards.length, 0) + ' 个奖励节点', '- 段位课程：' + COURSES.length + ' 套', '- 挑战：' + CHALLENGES.length + ' 个', '- 商店条目：' + SHOP_ITEMS.length + ' 个', '- 活动记录：' + EVENTS.length + ' 条', '', '数据来自舞萌DX 1.60 客户端主数据与资源包；中文译文为非官方对照。'];
       downloadText('zhenmeng-summary.md', lines.join('\n') + '\n', 'text/markdown;charset=utf-8');
     }
   }
@@ -2828,7 +2828,7 @@ const lxnsChartTextCache = new Map();
     if (!w) { toast('浏览器阻止了打印窗口，请允许弹窗后重试'); return; }
     w.document.open();
     w.document.write('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><base href="' + document.baseURI + '"><title>打印</title>' +
-      '<link rel="stylesheet" href="styles.css?v=20261219-20"><style>body{background:#fff!important;padding:24px!important;display:block!important}.modal{position:static!important;width:100%!important;max-height:none!important;overflow:visible!important;box-shadow:none!important;padding:0!important;border:0!important;background:#fff!important;display:block!important}.modal-close,.modal-print-btn,.modal-actions,.chart-scroll-hint,.chart-note{display:none!important}.print-title{font:12px sans-serif;color:#888;margin-bottom:12px}.modal *{max-width:100%}.modal .chart-table-wrap{overflow:visible!important}@media print{@page{margin:12mm}}</style></head><body><div class="print-title">枕梦收藏品查询网站 · 详情打印</div>' +
+      '<link rel="stylesheet" href="styles.css?v=20261222-21"><style>body{background:#fff!important;padding:24px!important;display:block!important}.modal{position:static!important;width:100%!important;max-height:none!important;overflow:visible!important;box-shadow:none!important;padding:0!important;border:0!important;background:#fff!important;display:block!important}.modal-close,.modal-print-btn,.modal-actions,.chart-scroll-hint,.chart-note{display:none!important}.print-title{font:12px sans-serif;color:#888;margin-bottom:12px}.modal *{max-width:100%}.modal .chart-table-wrap{overflow:visible!important}@media print{@page{margin:12mm}}</style></head><body><div class="print-title">枕梦的舞萌收藏品查询网站 · 详情打印</div>' +
       clone.outerHTML + '</body></html>');
     w.document.close();
     setTimeout(() => { try { w.focus(); w.print(); } catch (e) { /* ignore */ } }, 450);
